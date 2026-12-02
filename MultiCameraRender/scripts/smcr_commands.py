@@ -2,6 +2,8 @@
 import hashlib
 import os
 import sys
+import subprocess
+import time
 
 import lx
 import lxifc
@@ -13,10 +15,12 @@ _scripts = os.path.dirname(os.path.abspath(__file__))
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 from smcr_core import run_batch, safe_name, validate
+import smcr_email
 
 _busy = False
 _scene = None
 _camera_values = {}
+_native_mail = None
 
 
 def quote(value):
@@ -156,14 +160,77 @@ class Summary(Action):
 
 class Render(Action):
     def execute(self):
-        global _busy
+        global _busy, _native_mail
         args = settings()
+        first, last, step, selected, output = args
+        mail_settings = smcr_email.load_settings()
+        password = ''
+        if mail_settings['enabled']:
+            password = smcr_email.password_from_settings(mail_settings)
+            mail_settings = smcr_email.validate_settings(mail_settings, password)
+        context = {'scene': modo.Scene().Filename() or 'Unsaved scene', 'first': first,
+                   'last': last, 'step': step, 'cameras': selected, 'output': output}
+        total = ((last - first) // step + 1) * len(selected) if step > 0 else 0
+        started = time.monotonic()
+        result = {'state': 'failed', 'total': total, 'completed': 'Unknown (see output folder)'}
+
+        def progress(event):
+            result['batch_dir'] = event['batch_dir']
+
         _busy = True
         try:
-            folder = run_batch(ModoBackend(), *args)
+            folder = run_batch(ModoBackend(), *args, progress=progress)
+            result.update(state='complete', batch_dir=folder, completed=total)
+        except Exception as error:
+            result['error'] = str(error)
+            raise
         finally:
             _busy = False
+            context['elapsed'] = '{0:.1f} seconds'.format(time.monotonic() - started)
+            if smcr_email.notification_needed(mail_settings, result):
+                try:
+                    _native_mail = smcr_email.EmailTask(mail_settings, password, context, dict(result))
+                except Exception as error:
+                    _native_mail = {'state': 'failed', 'error': smcr_email.safe_error(error, password)}
+                    lx.out('Render email failed: ' + _native_mail['error'])
         modo.dialogs.alert('Multi-Camera Render', 'Batch complete.\n\n' + folder)
+
+
+class EmailSettings(Action):
+    def cmd_Flags(self):
+        return lx.symbol.fCMD_UI
+
+    def execute(self):
+        kit = os.path.dirname(_scripts)
+        candidates = [os.path.join(kit, 'tools', 'Multi-Camera Render.exe'),
+                      os.path.join(os.path.dirname(kit), 'dist', 'Multi-Camera Render.exe')]
+        executable = next((p for p in candidates if os.path.isfile(p)), None)
+        if not executable:
+            raise RuntimeError('Install the complete 1.2.0 kit to open Email Settings, or configure email from the standalone app.')
+        subprocess.Popen([executable, '--email-settings-native'], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+
+
+class EmailStatus(Action):
+    def cmd_Flags(self):
+        return lx.symbol.fCMD_UI
+
+    def execute(self):
+        if _native_mail is None:
+            config = smcr_email.load_settings()
+            text = 'Email notifications are ' + ('enabled.' if config['enabled'] else 'disabled.')
+            text += '\nNo render email has been queued in this Modo session.'
+        else:
+            result = _native_mail.poll() if hasattr(_native_mail, 'poll') else _native_mail
+            text = 'Render email: ' + result['state']
+            if result.get('recipient'):
+                text += '\nRecipient: ' + result['recipient']
+            if result.get('error'):
+                text += '\n' + result['error']
+            if result['state'] == 'sent':
+                text += '\nAccepted by the mail server; inbox delivery may still take time.'
+        modo.dialogs.alert('Email Status', text)
 
 
 class CameraHints(lxifc.UIValueHints):
@@ -193,5 +260,6 @@ class CameraList(lxu.command.BasicCommand):
 
 for name, implementation in [('open', Open), ('refresh', Refresh), ('sceneRange', SceneRange),
                               ('choose', Choose), ('browse', Browse), ('summary', Summary),
-                              ('render', Render), ('cameras', CameraList)]:
+                              ('render', Render), ('cameras', CameraList),
+                              ('emailSettings', EmailSettings), ('emailStatus', EmailStatus)]:
     lx.bless(implementation, 'smcr.' + name)

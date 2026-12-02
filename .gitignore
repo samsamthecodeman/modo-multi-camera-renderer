@@ -7,3 +7,4 @@ dist/
 *.lpk
 *.zip
 modo-integration-result.json
+*.exe

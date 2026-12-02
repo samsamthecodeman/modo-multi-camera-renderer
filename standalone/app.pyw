@@ -2,18 +2,20 @@
 import json
 import os
 from pathlib import Path
+import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from runner import HeadlessJob, discover_modo
+from email_settings import show_email_settings, smcr_email
 
 
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title('Multi-Camera Render')
-        self.geometry('650x760')
-        self.minsize(560, 620)
+        self.geometry('650x820')
+        self.minsize(560, 680)
         self.configure(bg='#303030')
         style = ttk.Style(self)
         style.theme_use('clam')
@@ -48,8 +50,21 @@ class App(tk.Tk):
         self.last_log = None
         self.result_folder = None
         self.closing = False
+        self.mail_status = tk.StringVar(value='Email notifications disabled.')
+        self.mail_password = ''
+        self.mail_settings = smcr_email.settings_with_defaults()
+        self.mail_tasks = []
+        self.render_mail = None
+        try:
+            self.mail_settings = smcr_email.load_settings()
+            self.mail_password = smcr_email.password_from_settings(self.mail_settings)
+            if self.mail_settings['enabled']:
+                self.mail_status.set('Email notifications enabled.')
+        except Exception:
+            self.mail_status.set('Open Email Settings to re-enter your SMTP settings or password.')
         self._build()
         self.protocol('WM_DELETE_WINDOW', self.close_app)
+        self.after(250, self.poll_email)
 
     def _button(self, parent, text, command, **options):
         widget = ttk.Button(parent, text=text, command=command, **options)
@@ -106,6 +121,10 @@ class App(tk.Tk):
         out.pack(fill='x', pady=12)
         out.columnconfigure(1, weight=1)
         self._path_row(out, 'Output', self.output, self.browse_output, 0)
+        mail = ttk.Frame(outer)
+        mail.pack(fill='x', pady=(0, 10))
+        self._button(mail, 'Email Settings...', lambda: show_email_settings(self)).pack(side='right')
+        ttk.Label(mail, textvariable=self.mail_status, wraplength=410).pack(side='left', anchor='w')
         self.progress = ttk.Progressbar(outer, mode='determinate')
         self.progress.pack(fill='x', pady=(0, 8))
         ttk.Label(outer, textvariable=self.status, wraplength=590).pack(anchor='w')
@@ -154,8 +173,20 @@ class App(tk.Tk):
 
     def _start(self, mode, **options):
         try:
+            notification = None
+            if mode == 'render':
+                latest = smcr_email.load_settings()
+                if latest != self.mail_settings:
+                    self.mail_password = smcr_email.password_from_settings(latest) if latest['enabled'] else ''
+                    self.mail_settings = latest
+                if self.mail_settings['enabled']:
+                    settings = smcr_email.validate_settings(self.mail_settings, self.mail_password)
+                    selected = set(options.get('cameras', ()))
+                    context = dict(options, scene=self.scene.get(), cameras=[c for c, checked in self.camera_vars if c['id'] in selected])
+                    notification = (dict(settings), self.mail_password, context, time.monotonic())
             self.job = HeadlessJob(self.executable.get(), self.scene.get(), mode,
                                    saved_config=self.saved_config.get(), **options)
+            self.render_mail = notification
             self._busy(True)
             self.status.set('Starting Modo command-line renderer...')
             self.progress.configure(value=0)
@@ -196,9 +227,19 @@ class App(tk.Tk):
         if not status['exited']:
             self.after(250, self.poll_job)
             return
+        notification = self.render_mail
+        self.render_mail = None
+        if notification:
+            settings, password, context, started = notification
+            if smcr_email.notification_needed(settings, status):
+                context['elapsed'] = '{0:.1f} seconds'.format(time.monotonic() - started)
+                try:
+                    self.start_email(smcr_email.EmailTask(settings, password, context, dict(status)))
+                except Exception as error:
+                    self.mail_status.set('Email could not start: ' + smcr_email.safe_error(error, password))
         self.job = None
         if self.closing:
-            self.destroy()
+            self.close_app()
             return
         self._busy(False)
         if status['state'] == 'complete' and 'scene_info' in status:
@@ -243,13 +284,41 @@ class App(tk.Tk):
         if self.job:
             self.closing = True
             self.stop()
+        elif self.mail_tasks:
+            self.closing = True
+            self.status.set('Waiting for email delivery to finish...')
         else:
             self.destroy()
+
+    def start_email(self, task, label='Render email'):
+        self.mail_tasks.append((task, label))
+        self.mail_status.set(label + ': sending...')
+
+    def poll_email(self):
+        remaining = []
+        for task, label in self.mail_tasks:
+            result = task.poll()
+            if result['state'] == 'sending':
+                remaining.append((task, label))
+            elif result['state'] == 'sent':
+                self.mail_status.set(label + ': accepted by mail server for ' + result['recipient'])
+            else:
+                self.mail_status.set(label + ' failed: ' + result.get('error', 'Unknown email error'))
+        self.mail_tasks = remaining
+        if self.closing and self.job is None and not self.mail_tasks:
+            self.destroy()
+            return
+        self.after(250, self.poll_email)
 
 
 if __name__ == '__main__':
     import sys
-    if len(sys.argv) == 4 and sys.argv[1] == '--verify-installation':
+    if len(sys.argv) == 2 and sys.argv[1] in ('--email-settings', '--email-settings-native'):
+        app = App()
+        app.withdraw()
+        show_email_settings(app, standalone=True, native=sys.argv[1] == '--email-settings-native')
+        app.mainloop()
+    elif len(sys.argv) == 4 and sys.argv[1] == '--verify-installation':
         # Exercise frozen-app resources and Tk startup in automated packaging QA.
         import time
         report = {}
@@ -260,6 +329,14 @@ if __name__ == '__main__':
             app.withdraw()
             app.update_idletasks()
             report['desktop_layout_created'] = True
+            settings_dialog = show_email_settings(app)
+            settings_dialog.withdraw()
+            app.update_idletasks()
+            settings_dialog.destroy()
+            report['email_settings_dialog_created'] = True
+            encrypted = smcr_email.settings_for_storage({'remember_password': True}, 'packaged-test-password')
+            assert smcr_email.password_from_settings(encrypted) == 'packaged-test-password'
+            report['email_password_encryption_available'] = True
             job = HeadlessJob(discover_modo(), sys.argv[2])
             deadline = time.monotonic() + 90
             while time.monotonic() < deadline:

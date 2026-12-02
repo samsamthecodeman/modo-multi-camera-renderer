@@ -2,7 +2,9 @@
 
 [Download the Windows app](https://github.com/samsamthecodeman/modo-multi-camera-renderer/releases/latest)
 
-**Standalone desktop app:** open `dist/Multi-Camera Render.exe` to choose a saved scene, cameras, and frame range, then render through `modo_cl.exe` without opening Modo's main GUI. See [HEADLESS.md](HEADLESS.md) for setup, memory behavior, and compatibility. Version 1.1.1 includes both the desktop app and the native Modo kit described below.
+**Standalone desktop app:** open `dist/Multi-Camera Render.exe` to choose a saved scene, cameras, and frame range, then render through `modo_cl.exe` without opening Modo's main GUI. See [HEADLESS.md](HEADLESS.md) for setup, memory behavior, and compatibility. Version 1.2.0 includes the desktop app, native Modo kit, and optional completion/error email notifications for both.
+
+**Email notifications:** open **Email Settings** in either interface, enter the recipient and your SMTP server credentials, enable completion/error notices, and save. Both interfaces share the configuration. Passwords can be remembered using Windows account encryption. Native Modo requires remembered credentials for authenticated SMTP; the desktop app can keep a password in memory for its current session. Details are in [HEADLESS.md](HEADLESS.md#email-notifications).
 
 **Compatibility:** Modo 17.1v1 on Windows is tested. Modo 801 is **not supported**: it embeds Python 2.7 and lacks modules/APIs required by this implementation. Other releases are unverified. The Windows EXE bundles its own modern Python, but its worker still runs inside Modo's interpreter; using the EXE does not make 801 compatible.
 
@@ -12,7 +14,7 @@ Native Modo kit for rendering one frame range through a checklist of cameras. Us
 
 ## Install
 
-Drag `MultiCameraRender-1.1.1.lpk` onto Modo and restart when prompted. This installation is for the native Modo panel; the standalone EXE works independently.
+Drag `MultiCameraRender-1.2.0.lpk` onto Modo and restart when prompted. The kit includes the email-settings helper app. The standalone EXE also works independently.
 
 For manual installation, copy the **MultiCameraRender** folder into your Modo Kits folder and restart. On this Windows installation, a kit search folder is `%APPDATA%\Luxology\Kits`. The resulting file must be `Kits\MultiCameraRender\index.cfg`.
 
@@ -57,6 +59,8 @@ In 1.1.1, the actual `smcr.open`, camera-selection, and corrected palette-openin
 
 ## Source
 
-`MultiCameraRender/scripts/lxserv/smcr_plugin.py` contains the native Modo commands and camera list. `scripts/smcr_core.py` contains validation and batch execution, and `scripts/smcr_backend.py` supplies the shared Modo renderer adapter. `ui.cfg` defines the palette. `standalone` contains the desktop app, process runner, and headless worker. `build_package.py` creates the kit LPK/ZIP; `build_app.py` creates the desktop EXE/ZIP. Both exclude test renders and bytecode caches.
+`MultiCameraRender/scripts/lxserv/smcr_plugin.py` loads the native commands from `scripts/smcr_commands.py`. `scripts/smcr_core.py` contains validation and batch execution, and `scripts/smcr_backend.py` supplies the shared Modo renderer adapter. `ui.cfg` defines the palette. `standalone` contains the desktop app, process runner, and headless worker. Build the desktop EXE/ZIP with `build_app.py`, then create the kit LPK/ZIP with `build_package.py`; the kit includes the desktop EXE for its email-settings window. Both exclude test renders and bytecode caches.
+
+`scripts/smcr_email.py` handles SMTP, message formatting, shared email settings, and encrypted password storage. `python test_email.py` tests email delivery with stub transports; `python verify_native_email.py` verifies native completion/error hooks in Modo with a stub sender. These tests do not send real email.
 
 The implementation follows Foundry's [Forms and plug-ins](https://learn.foundry.com/modo/developers/latest/SDK/pages/ui/User%20Interface%20and%20Plug-Ins.html), [Form Command List](https://learn.foundry.com/modo/developers/latest/sdk/pages/examples/Form%20Command%20List%20example.html), [render automation](https://learn.foundry.com/modo/developers/latest/SDK/pages/tutorials/Network%20Rendering.html), and [kit packaging](https://learn.foundry.com/modo/developers/latest/SDK/pages/general/general/Kits.html) documentation.
