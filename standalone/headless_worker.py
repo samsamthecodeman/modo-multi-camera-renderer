@@ -3,16 +3,21 @@ import json
 import os
 import sys
 import traceback
-import importlib.util
+import io
 
 import lx
-import modo
 
 
 def run(job_path):
-    with open(job_path, encoding='utf-8') as stream:
+    with io.open(job_path, encoding='utf-8') as stream:
         job = json.load(stream)
     status_path = job['status']
+    if sys.version_info[0] < 3:
+        with open(status_path, 'w') as stream:
+            json.dump({'state': 'failed', 'phase': 'Unsupported Modo version',
+                       'completed': 0,
+                       'error': 'This release requires Modo with Python 3. Modo 801 uses Python 2.7 and is not supported. Modo 17.1v1 on Windows is the tested version.'}, stream)
+        return
     status = {'state': 'running', 'phase': 'Opening scene', 'completed': 0}
 
     def report(**changes):
@@ -23,6 +28,8 @@ def run(job_path):
         os.replace(temporary, status_path)
 
     try:
+        import modo
+        import importlib.util
         report()
         scripts = os.path.dirname(job['plugin_dir'])
         # Installed kits may have already imported an older module with the same

@@ -2,19 +2,23 @@
 
 [Download the Windows app](https://github.com/samsamthecodeman/modo-multi-camera-renderer/releases/latest)
 
-**Standalone desktop app:** open `dist/Multi-Camera Render.exe` to choose a saved scene, cameras, and frame range, then render through `modo_cl.exe` without opening Modo's main GUI. See [HEADLESS.md](HEADLESS.md) for setup, memory behavior, and compatibility. Version 1.1.0 includes both the desktop app and the original native Modo kit described below.
+**Standalone desktop app:** open `dist/Multi-Camera Render.exe` to choose a saved scene, cameras, and frame range, then render through `modo_cl.exe` without opening Modo's main GUI. See [HEADLESS.md](HEADLESS.md) for setup, memory behavior, and compatibility. Version 1.1.1 includes both the desktop app and the native Modo kit described below.
+
+**Compatibility:** Modo 17.1v1 on Windows is tested. Modo 801 is **not supported**: it embeds Python 2.7 and lacks modules/APIs required by this implementation. Other releases are unverified. The Windows EXE bundles its own modern Python, but its worker still runs inside Modo's interpreter; using the EXE does not make 801 compatible.
+
+**1.1.1 fix:** `smcr.open` now opens a pinned native form instead of the unavailable viewport that caused an empty `(none)` window and error `8000001c`. The alternate palette definition also uses a proper single-viewport layout. Restart Modo after updating the kit so it reloads the Python commands.
 
 Native Modo kit for rendering one frame range through a checklist of cameras. Uses Modo's own Forms system: native numeric fields, camera checkboxes, dividers, buttons, and a resizable palette that follows your Modo theme. No Qt stylesheet, external Python, or pip dependencies.
 
 ## Install
 
-Drag `MultiCameraRender-1.1.0.lpk` onto Modo and restart when prompted. This installation is for the native Modo panel; the standalone EXE works independently.
+Drag `MultiCameraRender-1.1.1.lpk` onto Modo and restart when prompted. This installation is for the native Modo panel; the standalone EXE works independently.
 
 For manual installation, copy the **MultiCameraRender** folder into your Modo Kits folder and restart. On this Windows installation, a kit search folder is `%APPDATA%\Luxology\Kits`. The resulting file must be `Kits\MultiCameraRender\index.cfg`.
 
 ## Open and render
 
-1. In Modo's command entry, execute `smcr.open`. You can bind this command to a key in the Input Editor. A launcher is also included in the general Render Properties form.
+1. In Modo's command entry, execute `smcr.open`. This opens a pinned native form. You can bind this command to a key in the Input Editor. A launcher is also included in the general Render Properties form.
 2. Enter **First Frame**, **Last Frame**, and **Frame Step**, or click **Use Scene Render Range**. The range includes both endpoints when the last frame falls on a step.
 3. Check the cameras you want. **Select All**, **Select None**, and **Use Selected Camera Items** provide shortcuts. Click **Refresh Cameras** after adding, deleting, or renaming cameras or switching scenes.
 4. Choose an **Output Folder**. At least one Render Output must be enabled in the Shader Tree.
@@ -49,7 +53,7 @@ Verified in **Modo 17.1v1, Windows**, using the actual built-in renderer: two ca
 
 Six Python tests cover invalid input, negative-frame counting, cancellation propagation, restoration errors, duplicate names, and distinct repeat-batch directories. Run `python test_core.py` from this directory.
 
-Visual inspection of the palette was blocked by the Windows computer-use runtime failing to start (`CreateProcessWithLogonW failed: 32`). The native form definitions and generated checkbox commands were checked, but GUI layout and click interactions need an in-app smoke test. Other Modo releases and operating systems are untested.
+In 1.1.1, the actual `smcr.open`, camera-selection, and corrected palette-opening commands were executed successfully in a separate Modo 17.1 GUI process. Screenshot-based inspection remains blocked by the Windows computer-use runtime failing to start (`CreateProcessWithLogonW failed: 32`). Modo 801 is unsupported; other Modo releases and operating systems are untested.
 
 ## Source
 

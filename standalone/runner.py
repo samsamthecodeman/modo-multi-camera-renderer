@@ -17,6 +17,7 @@ def discover_modo():
         if base.is_dir():
             candidates.extend(base.glob('Modo*/modo/modo_cl.exe'))
             candidates.extend(base.glob('modo*/modo_cl.exe'))
+            candidates.extend(base.glob('modo/*/modo_cl.exe'))
     return str(sorted(set(candidates), reverse=True)[0]) if candidates else ''
 
 
@@ -57,17 +58,16 @@ class HeadlessJob:
         job_path.write_text(json.dumps(job), encoding='utf-8')
         worker = ROOT / 'standalone/headless_worker.py'
         bootstrap = self.directory / 'bootstrap.py'
-        bootstrap.write_text('#python\nimport runpy\nrunpy.run_path(' + repr(str(worker)) +
+        bootstrap.write_text('#python\nimport sys\nif not getattr(sys, "argv", None):\n    sys.argv = ["modo"]\nimport runpy\nrunpy.run_path(' + repr(str(worker)) +
                              ', init_globals={"SMCR_JOB": ' + repr(str(job_path)) +
                              '}, run_name="__main__")\n', encoding='utf-8')
         command = '@' + command_quote(bootstrap) + '\n'
         args = [str(executable), '-dbon:noconfig']
         if not saved_config:
             config = ET.Element('configuration')
-            # Clean preferences, with standard installed scripts/kits available.
-            for folder in (executable.parent / 'resrc', executable.parent / 'extra/Scripts',
-                           Path.home() / 'AppData/Roaming/Luxology/Kits',
-                           Path.home() / 'Documents/Luxology/Content/Kits'):
+            # Keep a clean worker independent of unrelated installed-kit startup
+            # callbacks. Scenes requiring those kits can use saved_config=True.
+            for folder in (executable.parent / 'resrc',):
                 if folder.is_dir():
                     ET.SubElement(config, 'import').text = folder.as_posix()
             config_path = self.directory / 'headless.cfg'

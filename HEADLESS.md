@@ -18,11 +18,13 @@ The scene, textures, geometry, and renderer still require RAM (and possibly GPU 
 
 ## Configuration and compatibility
 
-The default uses clean render preferences with standard resource files, installed scripts, and common kit directories. Check **Use Modo's saved configuration** if a scene needs custom path aliases, preferences, or additional config imports. Resource lookup also uses the scene's own directory. Missing assets must still be resolved normally.
+The default uses clean render preferences and Modo's built-in resource files. Check **Use Modo's saved configuration** if a scene needs installed kits, custom path aliases, preferences, or additional config imports. This keeps unrelated kit startup callbacks out of a clean worker. Resource lookup also uses the scene's own directory. Missing assets must still be resolved normally.
 
 The worker always loads its bundled render code, even if an older Multi-Camera Render kit is installed. It does not save the scene or overwrite saved Modo preferences. Job descriptions, logs, and status files are retained in the Windows temporary directory under `smcr_*` for troubleshooting. Local app settings remember the Modo executable, output folder, and config choice.
 
 This version targets **Windows and Modo's built-in renderer**. Third-party render-engine automation and pass-group queues are not implemented. Animated camera transforms are supported. Animated or linked render-camera/range/output controls are rejected to avoid batch overrides being replaced during rendering. One-frame render calls provide progress between frames; this can have more per-frame overhead than Modo's continuous animation command.
+
+**Modo 801 is not supported.** Its Python 2.7 interpreter and scripting modules do not satisfy this implementation's requirements. The desktop EXE's bundled Python does not replace the interpreter embedded in Modo. Modo 17.1v1 on Windows is the tested host; other releases are unverified. Version 1.1.1 reports this limitation explicitly when an older Python host is selected.
 
 ## Verification
 
@@ -35,6 +37,7 @@ The frame-range and camera-selection workflow uses a compact charcoal interface 
 - With system Python installed, open `standalone/app.pyw` or `Launch Multi-Camera Render.cmd`.
 - Core checks: `python test_core.py`.
 - Real Modo integration checks: `python verify_headless.py` (creates disposable files under `verification-headless`).
+- Native Modo window regression: `python verify_native_ui.py` (uses a separate GUI process and disposable configuration).
 - Desktop build: install PyInstaller with `python -m pip install --target .build/packaging pyinstaller`, then run `python build_app.py`.
 - Modo GUI kit packaging remains available with `python build_package.py`.
 
