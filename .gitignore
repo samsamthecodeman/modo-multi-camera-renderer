@@ -1,0 +1,9 @@
+.build/
+__pycache__/
+*.pyc
+verification-headless/
+verification-renders/
+dist/
+*.lpk
+*.zip
+modo-integration-result.json

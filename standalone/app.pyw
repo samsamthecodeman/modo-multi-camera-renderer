@@ -1,0 +1,283 @@
+"""Compact desktop front end for Modo's headless renderer."""
+import json
+import os
+from pathlib import Path
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+
+from runner import HeadlessJob, discover_modo
+
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title('Multi-Camera Render')
+        self.geometry('650x760')
+        self.minsize(560, 620)
+        self.configure(bg='#303030')
+        style = ttk.Style(self)
+        style.theme_use('clam')
+        style.configure('.', background='#303030', foreground='#dedede', font=('Segoe UI', 10))
+        style.configure('TEntry', fieldbackground='#222222', insertcolor='#eeeeee')
+        style.configure('TSpinbox', fieldbackground='#222222', arrowcolor='#dddddd')
+        style.configure('TButton', background='#494949', padding=(10, 5))
+        style.map('TButton', background=[('active', '#606060')], foreground=[('disabled', '#888888')])
+        style.configure('Render.TButton', background='#aa6c2a', font=('Segoe UI', 10, 'bold'))
+        style.configure('TLabelframe', bordercolor='#515151')
+        style.configure('TLabelframe.Label', foreground='#bbbbbb')
+        style.configure('TCheckbutton', indicatorbackground='#222222')
+        style.configure('Horizontal.TProgressbar', background='#b38040', troughcolor='#222222')
+        self.preferences = Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'MultiCameraRender/settings.json'
+        try:
+            saved = json.loads(self.preferences.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            saved = {}
+        self.executable = tk.StringVar(value=saved.get('executable') or discover_modo())
+        self.scene = tk.StringVar()
+        self.output = tk.StringVar(value=saved.get('output', str(Path.home() / 'Desktop/Modo Renders')))
+        self.saved_config = tk.BooleanVar(value=saved.get('saved_config', False))
+        self.first = tk.StringVar(value='1')
+        self.last = tk.StringVar(value='150')
+        self.step = tk.StringVar(value='1')
+        self.status = tk.StringVar(value='Open a saved Modo scene to load its cameras.')
+        self.summary = tk.StringVar(value='No scene loaded')
+        self.controls = []
+        self.camera_vars = []
+        self.info = None
+        self.job = None
+        self.last_log = None
+        self.result_folder = None
+        self.closing = False
+        self._build()
+        self.protocol('WM_DELETE_WINDOW', self.close_app)
+
+    def _button(self, parent, text, command, **options):
+        widget = ttk.Button(parent, text=text, command=command, **options)
+        self.controls.append(widget)
+        return widget
+
+    def _path_row(self, parent, label, variable, command, row):
+        ttk.Label(parent, text=label).grid(row=row, column=0, sticky='w', padx=(0, 10), pady=5)
+        entry = ttk.Entry(parent, textvariable=variable)
+        entry.grid(row=row, column=1, sticky='ew', pady=5)
+        self.controls.append(entry)
+        self._button(parent, 'Browse...', command).grid(row=row, column=2, padx=(8, 0), pady=5)
+
+    def _build(self):
+        outer = ttk.Frame(self, padding=16)
+        outer.pack(fill='both', expand=True)
+        ttk.Label(outer, text='MULTI-CAMERA RENDER', font=('Segoe UI', 15, 'bold')).pack(anchor='w')
+        ttk.Label(outer, text='Modo command-line rendering', foreground='#ababab').pack(anchor='w', pady=(2, 14))
+        paths = ttk.Frame(outer)
+        paths.pack(fill='x')
+        paths.columnconfigure(1, weight=1)
+        self._path_row(paths, 'Modo', self.executable, self.browse_modo, 0)
+        self._path_row(paths, 'Scene', self.scene, self.browse_scene, 1)
+        self._button(paths, 'Load / Refresh Scene', self.load_scene).grid(row=2, column=1, sticky='w', pady=(4, 8))
+        config = ttk.Checkbutton(paths, text="Use Modo's saved configuration (custom paths / preferences)", variable=self.saved_config)
+        config.grid(row=3, column=0, columnspan=3, sticky='w')
+        self.controls.append(config)
+        frames = ttk.LabelFrame(outer, text='Frame Range', padding=10)
+        frames.pack(fill='x', pady=14)
+        for column, (label, variable) in enumerate((('First', self.first), ('Last', self.last), ('Step', self.step))):
+            ttk.Label(frames, text=label).grid(row=0, column=column * 2, padx=(0, 6))
+            field = ttk.Spinbox(frames, from_=-100000000, to=100000000, width=9, textvariable=variable)
+            field.grid(row=0, column=column * 2 + 1, sticky='ew', padx=(0, 12))
+            frames.columnconfigure(column * 2 + 1, weight=1)
+            self.controls.append(field)
+        camera_group = ttk.LabelFrame(outer, text='Cameras', padding=8)
+        camera_group.pack(fill='both', expand=True)
+        camera_tools = ttk.Frame(camera_group)
+        camera_tools.pack(fill='x', pady=(0, 6))
+        self._button(camera_tools, 'All', lambda: self.choose(True)).pack(side='left')
+        self._button(camera_tools, 'None', lambda: self.choose(False)).pack(side='left', padx=6)
+        ttk.Label(camera_tools, textvariable=self.summary).pack(side='right')
+        self.canvas = tk.Canvas(camera_group, background='#272727', highlightthickness=0, height=150)
+        scroll = ttk.Scrollbar(camera_group, orient='vertical', command=self.canvas.yview)
+        scroll.pack(side='right', fill='y')
+        self.canvas.pack(side='left', fill='both', expand=True)
+        self.camera_frame = tk.Frame(self.canvas, background='#272727')
+        window = self.canvas.create_window((0, 0), window=self.camera_frame, anchor='nw')
+        self.camera_frame.bind('<Configure>', lambda e: self.canvas.configure(scrollregion=self.canvas.bbox('all')))
+        self.canvas.bind('<Configure>', lambda e: self.canvas.itemconfigure(window, width=e.width))
+        self.canvas.configure(yscrollcommand=scroll.set)
+        self.canvas.bind('<MouseWheel>', lambda e: self.canvas.yview_scroll(-int(e.delta / 120), 'units'))
+        out = ttk.Frame(outer)
+        out.pack(fill='x', pady=12)
+        out.columnconfigure(1, weight=1)
+        self._path_row(out, 'Output', self.output, self.browse_output, 0)
+        self.progress = ttk.Progressbar(outer, mode='determinate')
+        self.progress.pack(fill='x', pady=(0, 8))
+        ttk.Label(outer, textvariable=self.status, wraplength=590).pack(anchor='w')
+        actions = ttk.Frame(outer)
+        actions.pack(fill='x', pady=(12, 8))
+        self._button(actions, 'View Log', self.open_log).pack(side='left')
+        self._button(actions, 'Open Output', self.open_output).pack(side='left', padx=6)
+        self.stop_button = ttk.Button(actions, text='Stop', command=self.stop, state='disabled')
+        self.stop_button.pack(side='right', padx=(8, 0))
+        self.render_button = self._button(actions, 'Render Cameras', self.render, style='Render.TButton')
+        self.render_button.pack(side='right')
+        ttk.Label(outer, text='Modo runs only while reading or rendering a scene. A Modo license is required.',
+                  foreground='#aaaaaa', wraplength=590, font=('Segoe UI', 9)).pack(anchor='w')
+
+    def browse_modo(self):
+        filename = filedialog.askopenfilename(title='Choose modo_cl.exe', filetypes=[('Modo command-line renderer', 'modo_cl.exe')])
+        if filename:
+            self.executable.set(filename)
+            self.info = None
+
+    def browse_scene(self):
+        filename = filedialog.askopenfilename(title='Open Modo Scene', filetypes=[('Modo scene', '*.lxo'), ('All files', '*.*')])
+        if filename:
+            self.scene.set(filename)
+            self.load_scene()
+
+    def browse_output(self):
+        folder = filedialog.askdirectory(title='Choose Render Output Folder')
+        if folder:
+            self.output.set(folder)
+
+    def choose(self, checked):
+        for camera, variable in self.camera_vars:
+            variable.set(checked)
+        self.update_summary()
+
+    def update_summary(self):
+        self.summary.set('{0} / {1} selected'.format(sum(v.get() for c, v in self.camera_vars), len(self.camera_vars)))
+
+    def _busy(self, active):
+        for widget in self.controls:
+            widget.configure(state='disabled' if active else 'normal')
+        for widget in self.camera_frame.winfo_children():
+            widget.configure(state='disabled' if active else 'normal')
+        self.stop_button.configure(state='normal' if active else 'disabled')
+
+    def _start(self, mode, **options):
+        try:
+            self.job = HeadlessJob(self.executable.get(), self.scene.get(), mode,
+                                   saved_config=self.saved_config.get(), **options)
+            self._busy(True)
+            self.status.set('Starting Modo command-line renderer...')
+            self.progress.configure(value=0)
+            try:
+                self.preferences.parent.mkdir(parents=True, exist_ok=True)
+                self.preferences.write_text(json.dumps({'executable': self.executable.get(),
+                    'output': self.output.get(), 'saved_config': self.saved_config.get()}), encoding='utf-8')
+            except OSError:
+                pass
+            self.after(250, self.poll_job)
+        except Exception as error:
+            messagebox.showerror('Multi-Camera Render', str(error))
+
+    def load_scene(self):
+        self.info = None
+        self._start('inspect')
+
+    def render(self):
+        if not self.info or Path(self.scene.get()).resolve() != Path(self.info['scene']).resolve():
+            messagebox.showerror('Load Scene', 'Load / Refresh Scene before choosing cameras to render.')
+            return
+        try:
+            first, last, step = int(self.first.get()), int(self.last.get()), int(self.step.get())
+        except ValueError:
+            messagebox.showerror('Frame Range', 'Enter whole numbers for First, Last, and Step.')
+            return
+        cameras = [c['id'] for c, checked in self.camera_vars if checked.get()]
+        self._start('render', first=first, last=last, step=step, cameras=cameras, output=self.output.get())
+
+    def poll_job(self):
+        status = self.job.poll()
+        self.last_log = status['log']
+        detail = status.get('phase', 'Working')
+        if status.get('camera'):
+            detail += ' | {0} | Frame {1} | {2}/{3}'.format(status['camera'], status['frame'], status['completed'], status['total'])
+        self.status.set(detail)
+        self.progress.configure(maximum=max(1, status.get('total', 1)), value=status.get('completed', 0))
+        if not status['exited']:
+            self.after(250, self.poll_job)
+            return
+        self.job = None
+        if self.closing:
+            self.destroy()
+            return
+        self._busy(False)
+        if status['state'] == 'complete' and 'scene_info' in status:
+            self.info = status['scene_info']
+            for variable, key in ((self.first, 'first'), (self.last, 'last'), (self.step, 'step')):
+                variable.set(str(self.info[key]))
+            for widget in self.camera_frame.winfo_children():
+                widget.destroy()
+            self.camera_vars = []
+            for camera in self.info['cameras']:
+                checked = tk.BooleanVar(value=True)
+                tk.Checkbutton(self.camera_frame, text=camera['name'], variable=checked,
+                    command=self.update_summary, anchor='w', bg='#272727', fg='#dedede',
+                    activebackground='#3b3b3b', activeforeground='#ffffff', selectcolor='#222222',
+                    font=('Segoe UI', 10), padx=8, pady=4).pack(fill='x')
+                self.camera_vars.append((camera, checked))
+            self.update_summary()
+            self.status.set('Scene ready. Choose cameras and a frame range.')
+        elif status['state'] == 'failed':
+            messagebox.showerror('Multi-Camera Render', status.get('error', 'Render failed.') + '\n\nLog: ' + status['log'])
+        elif status['state'] == 'cancelled':
+            self.status.set('Stopped. Completed files remain; the active frame may be incomplete.')
+        if status.get('batch_dir'):
+            self.result_folder = status['batch_dir']
+
+    def stop(self):
+        if self.job:
+            self.job.stop()
+            self.status.set('Stopping renderer...')
+            self.stop_button.configure(state='disabled')
+
+    def open_log(self):
+        if self.last_log and Path(self.last_log).exists():
+            os.startfile(self.last_log)
+
+    def open_output(self):
+        folder = self.result_folder or self.output.get()
+        if Path(folder).is_dir():
+            os.startfile(folder)
+
+    def close_app(self):
+        if self.job:
+            self.closing = True
+            self.stop()
+        else:
+            self.destroy()
+
+
+if __name__ == '__main__':
+    import sys
+    if len(sys.argv) == 4 and sys.argv[1] == '--verify-installation':
+        # Exercise frozen-app resources and Tk startup in automated packaging QA.
+        import time
+        report = {}
+        app = None
+        job = None
+        try:
+            app = App()
+            app.withdraw()
+            app.update_idletasks()
+            report['desktop_layout_created'] = True
+            job = HeadlessJob(discover_modo(), sys.argv[2])
+            deadline = time.monotonic() + 90
+            while time.monotonic() < deadline:
+                state = job.poll()
+                if state['exited']:
+                    report.update(state)
+                    break
+                time.sleep(0.1)
+            else:
+                raise TimeoutError('Packaged app inspection timed out.')
+        except BaseException as error:
+            report.update(state='failed', error=str(error))
+        finally:
+            if job and job.process.poll() is None:
+                job.stop()
+                job.process.wait(timeout=15)
+            if app:
+                app.destroy()
+            Path(sys.argv[3]).write_text(json.dumps(report, indent=2), encoding='utf-8')
+    else:
+        App().mainloop()
