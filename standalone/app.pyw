@@ -7,6 +7,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from runner import HeadlessJob, discover_modo
+from checkbox_style import install_checkbox_style
 from email_settings import show_email_settings, smcr_email
 
 
@@ -27,7 +28,7 @@ class App(tk.Tk):
         style.configure('Render.TButton', background='#aa6c2a', font=('Segoe UI', 10, 'bold'))
         style.configure('TLabelframe', bordercolor='#515151')
         style.configure('TLabelframe.Label', foreground='#bbbbbb')
-        style.configure('TCheckbutton', indicatorbackground='#222222')
+        install_checkbox_style(self, style)
         style.configure('Horizontal.TProgressbar', background='#b38040', troughcolor='#222222')
         self.preferences = Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'MultiCameraRender/settings.json'
         try:
@@ -251,10 +252,8 @@ class App(tk.Tk):
             self.camera_vars = []
             for camera in self.info['cameras']:
                 checked = tk.BooleanVar(value=True)
-                tk.Checkbutton(self.camera_frame, text=camera['name'], variable=checked,
-                    command=self.update_summary, anchor='w', bg='#272727', fg='#dedede',
-                    activebackground='#3b3b3b', activeforeground='#ffffff', selectcolor='#222222',
-                    font=('Segoe UI', 10), padx=8, pady=4).pack(fill='x')
+                ttk.Checkbutton(self.camera_frame, text=camera['name'], variable=checked,
+                    command=self.update_summary, style='Camera.TCheckbutton').pack(fill='x')
                 self.camera_vars.append((camera, checked))
             self.update_summary()
             self.status.set('Scene ready. Choose cameras and a frame range.')
