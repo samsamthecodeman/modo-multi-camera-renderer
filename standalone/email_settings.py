@@ -6,23 +6,32 @@ from runner import ROOT
 import sys
 sys.path.insert(0, str(ROOT / 'MultiCameraRender/scripts'))
 import smcr_email
+from message_editor import MessageEditor
 
 
 def show_email_settings(app, standalone=False, native=False):
     dialog = tk.Toplevel(app)
     dialog.title('Email Notifications')
     dialog.configure(bg='#303030')
-    dialog.resizable(False, False)
+    dialog.resizable(True, True)
     if not standalone:
         dialog.transient(app)
-    panel = ttk.Frame(dialog, padding=18)
-    panel.pack(fill='both', expand=True)
+    outer = ttk.Frame(dialog, padding=18)
+    outer.pack(fill='both', expand=True)
+    pages = ttk.Notebook(outer)
+    pages.pack(fill='both', expand=True)
+    panel = ttk.Frame(pages, padding=(0, 10))
+    panel.columnconfigure(1, weight=1)
+    pages.add(panel, text='Delivery')
     try:
         saved = smcr_email.load_settings()
     except ValueError:
         saved = smcr_email.settings_with_defaults()
     try:
         password = smcr_email.password_from_settings(saved)
+        identity = ('host', 'port', 'security', 'username')
+        if not password and all(saved.get(key) == app.mail_settings.get(key) for key in identity):
+            password = app.mail_password
     except Exception:
         password = ''
         app.mail_status.set('Re-enter the saved SMTP password for this Windows account.')
@@ -32,6 +41,9 @@ def show_email_settings(app, standalone=False, native=False):
     for key in ('host', 'port', 'security', 'username', 'sender', 'recipient'):
         fields[key] = tk.StringVar(value=str(saved[key]))
     fields['password'] = tk.StringVar(value=password)
+    editor = MessageEditor(pages, saved, smcr_email)
+    pages.add(editor, text='Message Text')
+    dialog.message_editor = editor
     ttk.Checkbutton(panel, text='Email render notifications', variable=fields['enabled']).grid(row=0, column=0, columnspan=2, sticky='w')
     events = ttk.Frame(panel)
     events.grid(row=1, column=0, columnspan=2, sticky='w', pady=(6, 12))
@@ -58,10 +70,11 @@ def show_email_settings(app, standalone=False, native=False):
               foreground='#aaaaaa', wraplength=440).grid(row=9, column=0, columnspan=2, sticky='w', pady=(8, 10))
     ttk.Checkbutton(panel, text='Remember password for this Windows account (encrypted)',
                     variable=fields['remember_password']).grid(row=10, column=0, columnspan=2, sticky='w')
-    ttk.Label(panel, textvariable=app.mail_status, wraplength=460).grid(row=11, column=0, columnspan=2, sticky='w', pady=10)
+    ttk.Label(outer, textvariable=app.mail_status, wraplength=540).pack(anchor='w', pady=10)
 
-    def collect():
+    def collect(validate=True):
         settings = {key: variable.get() for key, variable in fields.items() if key != 'password'}
+        settings.update(editor.get_templates(validate=validate))
         return settings, fields['password'].get()
 
     def close():
@@ -94,13 +107,13 @@ def show_email_settings(app, standalone=False, native=False):
 
     def check():
         try:
-            settings, secret = collect()
+            settings, secret = collect(validate=False)
             app.start_email(smcr_email.EmailTask(settings, '', connection_only=True), label='Connection check')
         except Exception as error:
             messagebox.showerror('Connection Check', str(error), parent=dialog)
 
-    buttons = ttk.Frame(panel)
-    buttons.grid(row=12, column=0, columnspan=2, sticky='ew')
+    buttons = ttk.Frame(outer)
+    buttons.pack(fill='x')
     ttk.Button(buttons, text='Check Connection', command=check).pack(side='left')
     ttk.Button(buttons, text='Send Test Email', command=test).pack(side='left', padx=6)
     ttk.Button(buttons, text='Cancel', command=close).pack(side='right')

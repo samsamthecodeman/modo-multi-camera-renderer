@@ -52,6 +52,53 @@ class EmailTests(unittest.TestCase):
             self.assertIn('Disk full', body) if state == 'failed' else self.assertNotIn('Disk full', body)
             self.assertEqual(list(message.iter_attachments()), [])
 
+    def test_custom_subject_and_body_replace_all_default_text(self):
+        config = dict(SETTINGS, complete_subject='Done: {scene_name}',
+                      complete_body='Hello!\n\n{cameras}\nSaved: {output}\n{{literal braces}}')
+        message = smcr_email.make_message(config, CONTEXT,
+            {'state': 'complete', 'batch_dir': 'my-batch', 'completed': 4, 'total': 4})
+        self.assertEqual(str(message['Subject']), 'Done: scene.lxo')
+        self.assertEqual(message.get_content(), 'Hello!\n\nHero, Detail\nSaved: my-batch\n{literal braces}\n')
+        self.assertNotIn('Sent by Multi-Camera', message.get_content())
+
+    def test_error_and_test_messages_have_independent_templates(self):
+        config = dict(SETTINGS, error_subject='Failed {scene_name}', error_body='{error}',
+                      test_subject='Testing my configuration', test_body='My exact test text.')
+        failure = smcr_email.make_message(config, CONTEXT, {'state': 'failed', 'error': 'Disk {example} full'})
+        self.assertEqual(failure.get_content(), 'Disk {example} full\n')
+        test = smcr_email.make_message(config, {})
+        self.assertEqual(str(test['Subject']), 'Testing my configuration')
+        self.assertEqual(test.get_content(), 'My exact test text.\n')
+
+    def test_invalid_template_fields_and_header_newlines_are_rejected(self):
+        for text in ('{password}', '{scene.__class__}', '{scene[0]}', '{scene!r}', '{first:04d}', '{scene'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                smcr_email.validate_templates({'complete_body': text})
+        with self.assertRaisesRegex(ValueError, 'single line'):
+            smcr_email.validate_templates({'complete_subject': 'Done\nBcc: other@example.com'})
+        with patch('smcr_email.smtplib.SMTP') as connect:
+            with self.assertRaises(ValueError):
+                smcr_email.send_email(dict(SETTINGS, complete_body='{password}'), 'test-password')
+        connect.assert_not_called()
+
+    def test_subject_placeholder_newlines_cannot_create_headers(self):
+        message = smcr_email.make_message(dict(SETTINGS, complete_subject='{cameras}'),
+            {'cameras': [{'name': 'Hero\nBcc: other@example.com'}]}, {'state': 'complete'})
+        self.assertIsNone(message['Bcc'])
+        self.assertEqual(str(message['Subject']), 'Hero Bcc: other@example.com')
+
+    def test_templates_persist_with_smtp_settings_and_old_settings_get_defaults(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {'LOCALAPPDATA': folder}):
+            config = dict(SETTINGS, complete_subject='Custom subject', complete_body='\nCustom body\n\n')
+            smcr_email.save_settings(config, '')
+            saved = smcr_email.load_settings()
+            self.assertEqual(saved['complete_body'], '\nCustom body\n\n')
+            self.assertEqual(saved['complete_subject'], 'Custom subject')
+            self.assertEqual(saved['host'], SETTINGS['host'])
+            self.assertEqual(saved['error_body'], smcr_email.TEMPLATE_DEFAULTS['error_body'])
+        self.assertEqual(smcr_email.settings_with_defaults({'host': 'old.example'})['test_body'],
+                         smcr_email.TEMPLATE_DEFAULTS['test_body'])
+
     def test_starttls_before_authentication_and_one_send(self):
         server = Mock()
         server.__enter__ = Mock(return_value=server)
@@ -216,6 +263,50 @@ class DesktopLifecycleTests(unittest.TestCase):
             self.simulate_result('cancelled')
             send.assert_not_called()
             self.assertEqual(self.app.mail_tasks, [])
+
+    def test_editing_message_text_keeps_the_current_session_password(self):
+        smcr_email.save_settings(SETTINGS, '')
+        self.app.mail_settings = smcr_email.load_settings()
+        self.app.mail_password = 'session-only-secret'
+        dialog = self.module.show_email_settings(self.app)
+        dialog.withdraw()
+        dialog.message_editor.subject.set('Updated subject')
+        def descendants(widget):
+            for child in widget.winfo_children():
+                yield child
+                yield from descendants(child)
+        from tkinter import ttk
+        save = next(w for w in descendants(dialog) if isinstance(w, ttk.Button) and w.cget('text') == 'Save')
+        with patch.object(self.module.messagebox, 'showerror') as errors:
+            save.invoke()
+            errors.assert_not_called()
+        self.assertEqual(self.app.mail_password, 'session-only-secret')
+        self.assertEqual(smcr_email.load_settings()['complete_subject'], 'Updated subject')
+        self.assertNotIn('session-only-secret', (Path(self.temp.name) / 'MultiCameraRender/email.json').read_text())
+
+    def test_message_editor_keeps_each_message_and_previews_without_sending(self):
+        with patch('smcr_email.send_email') as send:
+            dialog = self.module.show_email_settings(self.app)
+            dialog.withdraw()
+            editor = dialog.message_editor
+            editor.subject.set('My completion: {scene_name}')
+            editor.body.delete('1.0', 'end')
+            editor.body.insert('1.0', 'Finished in {elapsed}')
+            editor.kind.set('Render error')
+            editor.switch_event()
+            editor.subject.set('My failure')
+            editor.kind.set('Render complete')
+            editor.switch_event()
+            self.assertEqual(editor.subject.get(), 'My completion: {scene_name}')
+            self.assertEqual(editor.body.get('1.0', 'end-1c'), 'Finished in {elapsed}')
+            preview = editor.sample_message()
+            self.assertEqual(str(preview['Subject']), 'My completion: example.lxo')
+            self.assertEqual(preview.get_content(), 'Finished in 12 minutes\n')
+            editor.reset()
+            self.assertEqual(editor.subject.get(), smcr_email.TEMPLATE_DEFAULTS['complete_subject'])
+            self.assertEqual(editor.get_templates()['error_subject'], 'My failure')
+            dialog.destroy()
+            send.assert_not_called()
 
     def test_email_dialog_constructs_without_sending(self):
         with patch('smcr_email.send_email') as send:

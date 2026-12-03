@@ -95,9 +95,32 @@ You can receive an email when a render completes or fails. Notifications are off
 
 **Test email:** **Send Test Email** sends a real email to the recipient. It is the only action that sends a test. Opening or saving the settings does not send email.
 
+### Customize the message text
+
+Open **Email Settings > Message Text**. Select **Render complete**, **Render error**, or **Test email**, then edit the **Subject** and **Body**. Each message has its own text, and switching between them keeps unsaved edits. Click **Save** to apply all three templates to both the desktop app and native Modo panel.
+
+Your body replaces the entire message; the app does not append a mandatory signature or footer. Remove the default footer if you do not want it. Plain text, line breaks, and Unicode are supported. Subjects use a single line.
+
+Use the placeholder dropdown and **Insert** to insert a value at the last active subject/body cursor. Available placeholders:
+
+| Placeholder | Value |
+| --- | --- |
+| `{scene}` / `{scene_name}` | Full scene path / filename |
+| `{first}` / `{last}` / `{step}` | Frame range values |
+| `{cameras}` | Selected camera names |
+| `{completed}` / `{total}` | Camera-frame progress, when available |
+| `{elapsed}` | Elapsed render time |
+| `{output}` | Batch directory, or configured output folder |
+| `{error}` | Render error details |
+| `{status}` | `complete`, `failed`, or `test` |
+
+**Preview** shows the selected message with sample values and sends nothing. **Reset this message** restores only the selected message's default subject/body. **Send Test Email** uses the Test email template, regardless of which message editor is selected.
+
+For example, use subject `Finished: {scene_name}` and body `Your cameras ({cameras}) are ready in {output}.` To include literal braces, write `{{` and `}}`. Unknown placeholders and multiline subjects are rejected on Save. Template values are substituted once; braces inside a scene name or error are treated as text. Existing settings without templates automatically use the original default messages.
+
 ### What the notices contain
 
-A completion notice or an error notice contains:
+By default, a completion notice or an error notice contains:
 
 - Scene path
 - Frame range

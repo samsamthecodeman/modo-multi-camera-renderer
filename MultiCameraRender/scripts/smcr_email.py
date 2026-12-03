@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import json
 import smtplib
+import string
 import ssl
 import threading
 import uuid
@@ -18,6 +19,57 @@ import uuid
 DEFAULTS = {'enabled': False, 'on_complete': True, 'on_error': True,
             'host': '', 'port': 587, 'security': 'STARTTLS', 'username': '',
             'sender': '', 'recipient': '', 'remember_password': False}
+
+
+TEMPLATE_DEFAULTS = {
+    'complete_subject': 'Render complete: {scene_name}',
+    'complete_body': ('Multi-Camera Render: completed successfully\n\nScene: {scene}\n'
+                      'Frames: {first} to {last}, step {step}\nCameras: {cameras}\n'
+                      'Completed camera frames: {completed} / {total}\nElapsed: {elapsed}\n'
+                      'Output: {output}\n\nSent by Multi-Camera Render. No images or log files are attached.\n'),
+    'error_subject': 'Render failed: {scene_name}',
+    'error_body': ('Multi-Camera Render: render error\n\nScene: {scene}\n'
+                   'Frames: {first} to {last}, step {step}\nCameras: {cameras}\n'
+                   'Completed camera frames: {completed} / {total}\nElapsed: {elapsed}\n'
+                   'Output: {output}\n\nError:\n{error}\n\n'
+                   'Sent by Multi-Camera Render. No images or log files are attached.\n'),
+    'test_subject': 'Multi-Camera Render: test email',
+    'test_body': 'Email notifications are configured successfully.\n',
+}
+DEFAULTS.update(TEMPLATE_DEFAULTS)
+PLACEHOLDERS = ('scene', 'scene_name', 'first', 'last', 'step', 'cameras',
+                'completed', 'total', 'elapsed', 'output', 'error', 'status')
+
+
+def validate_templates(settings):
+    for key, default in TEMPLATE_DEFAULTS.items():
+        value = settings.get(key, default)
+        if not isinstance(value, str):
+            raise ValueError(key.replace('_', ' ').title() + ' must be text.')
+        if key.endswith('_subject') and any(c in value for c in '\r\n\x00'):
+            raise ValueError('Email subjects must be a single line.')
+        try:
+            for literal, field, spec, conversion in string.Formatter().parse(value):
+                if field is not None and (field not in PLACEHOLDERS or spec or conversion):
+                    raise ValueError('Unknown or unsupported placeholder {' + field + '}.')
+        except ValueError as error:
+            raise ValueError(key.replace('_', ' ').title() + ': ' + str(error) +
+                             ' Use named placeholders such as {scene_name}; use {{ and }} for literal braces.') from None
+
+
+def template_values(context=None, status=None):
+    context = context or {}
+    result = status or {}
+    scene = str(context.get('scene', 'Unknown scene'))
+    return {'scene': scene, 'scene_name': Path(scene).name,
+            'first': str(context.get('first', '?')), 'last': str(context.get('last', '?')),
+            'step': str(context.get('step', '?')),
+            'cameras': ', '.join(str(c.get('name', c.get('id', '?'))) for c in context.get('cameras', [])),
+            'completed': str(result.get('completed', '?')), 'total': str(result.get('total', '?')),
+            'elapsed': str(context.get('elapsed', 'Unknown')),
+            'output': str(result.get('batch_dir') or context.get('output', 'Unknown')),
+            'error': str(result.get('error', ''))[:4000],
+            'status': str(result.get('state', 'test'))}
 
 
 def settings_with_defaults(settings=None):
@@ -60,6 +112,7 @@ def validate_connection_settings(settings):
 
 def validate_settings(settings, password=None):
     result = validate_connection_settings(settings)
+    validate_templates(result)
     result['sender'] = _address(result['sender'], 'From')
     result['recipient'] = _address(result['recipient'], 'Recipient')
     result['username'] = str(result['username']).strip()
@@ -104,6 +157,7 @@ def password_from_settings(settings):
 
 def settings_for_storage(settings, password):
     result = settings_with_defaults(settings)
+    validate_templates(result)
     result.pop('password_encrypted', None)
     if result['remember_password'] and password:
         result['password_encrypted'] = base64.b64encode(_windows_protect(password.encode('utf-8'))).decode('ascii')
@@ -117,31 +171,18 @@ def notification_needed(settings, status, mode='render'):
 
 
 def make_message(settings, context, status=None):
+    settings = settings_with_defaults(settings)
+    validate_templates(settings)
+    event = 'test' if status is None else ('complete' if status.get('state') == 'complete' else 'error')
+    values = template_values(context, status)
+    # Newlines in scene/item names cannot create extra email headers.
+    subject_values = {key: value.replace('\r', ' ').replace('\n', ' ') for key, value in values.items()}
     message = EmailMessage()
     message['From'] = settings['sender']
     message['To'] = settings['recipient']
     message['Date'] = format_datetime(datetime.now(timezone.utc))
-    if status is None:
-        message['Subject'] = 'Multi-Camera Render: test email'
-        body = 'Email notifications are configured successfully.\n'
-    else:
-        completed = status.get('state') == 'complete'
-        scene = str(context.get('scene', 'Unknown scene'))
-        message['Subject'] = 'Render {0}: {1}'.format('complete' if completed else 'failed', Path(scene).name)
-        cameras = context.get('cameras', [])
-        body = '\n'.join([
-            'Multi-Camera Render: ' + ('completed successfully' if completed else 'render error'),
-            '', 'Scene: ' + scene,
-            'Frames: {0} to {1}, step {2}'.format(context.get('first', '?'), context.get('last', '?'), context.get('step', '?')),
-            'Cameras: ' + ', '.join(str(c.get('name', c.get('id', '?'))) for c in cameras),
-            'Completed camera frames: {0} / {1}'.format(status.get('completed', '?'), status.get('total', '?')),
-            'Elapsed: ' + str(context.get('elapsed', 'Unknown')),
-            'Output: ' + str(status.get('batch_dir') or context.get('output', 'Unknown')),
-        ])
-        if not completed:
-            body += '\n\nError:\n' + str(status.get('error', 'Modo exited without a successful result.'))[:4000]
-        body += '\n\nSent by Multi-Camera Render. No images or log files are attached.\n'
-    message.set_content(body)
+    message['Subject'] = settings[event + '_subject'].format_map(subject_values)
+    message.set_content(settings[event + '_body'].format_map(values))
     return message
 
 
