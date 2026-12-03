@@ -21,6 +21,8 @@ import traceback
 import lx
 result = {}
 try:
+    lx.eval('attr.formPopover {smcr.menu:sheet}')
+    result['menu_form_opened'] = True
     lx.eval('smcr.open')
     result['native_form_opened'] = True
     lx.eval('smcr.choose all')
@@ -47,7 +49,7 @@ try:
     process.wait(timeout=60)
     data = json.loads(result.read_text())
     assert 'error' not in data, data
-    assert all(data.get(name) for name in ('native_form_opened', 'camera_selection_command', 'palette_opened')), data
+    assert all(data.get(name) for name in ('menu_form_opened', 'native_form_opened', 'camera_selection_command', 'palette_opened')), data
     print(json.dumps(data, indent=2))
 finally:
     if process.poll() is None:

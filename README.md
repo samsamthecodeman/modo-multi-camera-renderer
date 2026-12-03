@@ -1,12 +1,12 @@
 # Multi-Camera Render for Modo
 
-**Standalone desktop app:** open `dist/Multi-Camera Render.exe` to choose a saved scene, cameras, and frame range, then render through `modo_cl.exe` without opening Modo's main GUI. See [HEADLESS.md](HEADLESS.md) for setup, memory behavior, and compatibility. Version 1.3.0 includes the desktop app, native Modo kit, and optional completion/error email notifications for both.
+**Standalone desktop app:** open `dist/Multi-Camera Render.exe` to choose a saved scene, cameras, and frame range, then render through `modo_cl.exe` without opening Modo's main GUI. See [HEADLESS.md](HEADLESS.md) for setup, memory behavior, and compatibility. Version 1.3.1 includes the desktop app, native Modo kit, and optional completion/error email notifications for both.
 
 Native Modo kit for rendering one frame range through a checklist of cameras. Uses Modo's own Forms system: native numeric fields, camera checkboxes, dividers, buttons, and a resizable palette that follows your Modo theme. No Qt stylesheet, external Python, or pip dependencies.
 
 **Download:** [Latest release](https://github.com/samsamthecodeman/modo-multi-camera-renderer/releases/latest)
 
-Version 1.3.0 includes the desktop app, the native Modo kit, and optional email notifications for completion and errors.
+Version 1.3.1 includes the desktop app, the native Modo kit, and optional email notifications for completion and errors.
 
 ## Contents
 
@@ -38,7 +38,7 @@ The desktop app includes its own modern Python. The render worker still runs in 
 
 ### Option A: Install the .lpk file (recommended)
 
-1. Download `MultiCameraRender-1.3.0.lpk`.
+1. Download `MultiCameraRender-1.3.1.lpk`.
 2. Drag the file onto the Modo window.
 3. Restart Modo when Modo asks you to.
 
@@ -54,7 +54,7 @@ The kit includes the helper app for email settings. The standalone EXE also work
 
 **Before you start:** Enable at least one Render Output in the Shader Tree.
 
-1. In the Modo command entry, run `smcr.open`.
+1. Choose **Multi-Camera Render > Open Renderer...** in the top menu bar, beside Help. You can also run `smcr.open` in the command entry.
    A pinned native form opens.
    - You can bind this command to a key in the Input Editor.
    - A launcher is also in the general Render Properties form.
@@ -219,3 +219,5 @@ After you update the kit, restart Modo. Modo then reloads the Python commands.
 **1.2.2:** SMTP errors now identify the failed stage and connection settings. A connection-only check tests SMTP/TLS without signing in or sending email. Authentication uses one mechanism per attempt so a later disconnect cannot hide the original login rejection.
 
 **1.3.0:** Email Settings now has a Message Text page. Customize subjects and bodies independently for completion, error, and test emails, insert render placeholders, preview sample messages, and reset individual messages to defaults. The same templates apply to the standalone app and native Modo panel.
+
+**1.3.1:** Adds a Multi-Camera Render menu after Help in Modo’s main menu bar, with Open Renderer, Email Settings, and Email Status. Install the updated kit and restart Modo to load it.

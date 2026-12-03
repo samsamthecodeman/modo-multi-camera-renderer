@@ -14,13 +14,13 @@ node = ET.SubElement(package, 'kit', name='MultiCameraRender', restart='YES')
 for file in files:
     relative = file.relative_to(root).as_posix()
     ET.SubElement(node, 'source', target=relative).text = relative
-ET.SubElement(package, 'message', button='OK').text = 'Multi-Camera Render installed. Restart Modo, then run smcr.open.'
+ET.SubElement(package, 'message', button='OK').text = 'Multi-Camera Render installed. Restart Modo, then choose Multi-Camera Render > Open Renderer from the menu bar.'
 index = ET.tostring(package, encoding='utf-8', xml_declaration=True)
-with ZipFile(root / 'MultiCameraRender-1.3.0.lpk', 'w', ZIP_DEFLATED) as archive:
+with ZipFile(root / 'MultiCameraRender-1.3.1.lpk', 'w', ZIP_DEFLATED) as archive:
     archive.writestr('index.xml', index)
     for file in files:
         archive.write(file, file.relative_to(root).as_posix())
-with ZipFile(root / 'MultiCameraRender-1.3.0.zip', 'w', ZIP_DEFLATED) as archive:
+with ZipFile(root / 'MultiCameraRender-1.3.1.zip', 'w', ZIP_DEFLATED) as archive:
     for file in files:
         archive.write(file, file.relative_to(root).as_posix())
     archive.write(root / 'README.md', 'README.md')
