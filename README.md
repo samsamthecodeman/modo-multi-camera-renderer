@@ -1,36 +1,106 @@
 # Multi-Camera Render for Modo
 
-[Download the Windows app](https://github.com/samsamthecodeman/modo-multi-camera-renderer/releases/latest)
+Multi-Camera Render saves you from rendering each camera by hand. Pick the cameras you want and the frames you want. The software then renders all of them in one batch and saves the images in neat folders. It comes in two forms:
 
-**Standalone desktop app:** open `dist/Multi-Camera Render.exe` to choose a saved scene, cameras, and frame range, then render through `modo_cl.exe` without opening Modo's main GUI. See [HEADLESS.md](HEADLESS.md) for setup, memory behavior, and compatibility. Version 1.2.0 includes the desktop app, native Modo kit, and optional completion/error email notifications for both.
+- **Desktop app (Windows):** A separate program that renders your scene without opening Modo's main window. See [HEADLESS.md](HEADLESS.md).
+- **Modo kit:** A panel inside Modo that looks like the rest of Modo. You do not need to install anything else.
 
-**Email notifications:** open **Email Settings** in either interface, enter the recipient and your SMTP server credentials, enable completion/error notices, and save. Both interfaces share the configuration. Passwords can be remembered using Windows account encryption. Native Modo requires remembered credentials for authenticated SMTP; the desktop app can keep a password in memory for its current session. Details are in [HEADLESS.md](HEADLESS.md#email-notifications).
+**Download:** [Latest release](https://github.com/samsamthecodeman/modo-multi-camera-renderer/releases/latest)
 
-**Compatibility:** Modo 17.1v1 on Windows is tested. Modo 801 is **not supported**: it embeds Python 2.7 and lacks modules/APIs required by this implementation. Other releases are unverified. The Windows EXE bundles its own modern Python, but its worker still runs inside Modo's interpreter; using the EXE does not make 801 compatible.
+Version 1.2.0 includes the desktop app, the native Modo kit, and optional email notifications for completion and errors.
 
-**1.1.1 fix:** `smcr.open` now opens a pinned native form instead of the unavailable viewport that caused an empty `(none)` window and error `8000001c`. The alternate palette definition also uses a proper single-viewport layout. Restart Modo after updating the kit so it reloads the Python commands.
+## Contents
 
-Native Modo kit for rendering one frame range through a checklist of cameras. Uses Modo's own Forms system: native numeric fields, camera checkboxes, dividers, buttons, and a resizable palette that follows your Modo theme. No Qt stylesheet, external Python, or pip dependencies.
+- [Compatibility](#compatibility)
+- [Install the native kit](#install-the-native-kit)
+- [Render with the native kit](#render-with-the-native-kit)
+- [Output structure](#output-structure)
+- [Email notifications](#email-notifications)
+- [Stop a render](#stop-a-render)
+- [Limitations](#limitations)
+- [Verification](#verification)
+- [Source](#source)
+- [Release notes](#release-notes)
 
-## Install
+## Compatibility
 
-Drag `MultiCameraRender-1.2.0.lpk` onto Modo and restart when prompted. The kit includes the email-settings helper app. The standalone EXE also works independently.
+| Item | Status |
+| ---- | ------ |
+| Modo 17.1v1 on Windows | Tested |
+| Modo 801 | **Not supported** |
+| Other Modo versions and other operating systems | Not tested |
+| Modo built-in renderer | Supported |
+| Third-party render engines (for example Octane, V-Ray) | Not integrated and not tested |
 
-For manual installation, copy the **MultiCameraRender** folder into your Modo Kits folder and restart. On this Windows installation, a kit search folder is `%APPDATA%\Luxology\Kits`. The resulting file must be `Kits\MultiCameraRender\index.cfg`.
+Modo 801 uses Python 2.7. Python 2.7 does not have the modules and APIs that this software needs.
+The desktop app includes its own modern Python. The render worker still runs in the Python of Modo. The desktop app does not make Modo 801 compatible.
 
-## Open and render
+## Install the native kit
 
-1. In Modo's command entry, execute `smcr.open`. This opens a pinned native form. You can bind this command to a key in the Input Editor. A launcher is also included in the general Render Properties form.
-2. Enter **First Frame**, **Last Frame**, and **Frame Step**, or click **Use Scene Render Range**. The range includes both endpoints when the last frame falls on a step.
-3. Check the cameras you want. **Select All**, **Select None**, and **Use Selected Camera Items** provide shortcuts. Click **Refresh Cameras** after adding, deleting, or renaming cameras or switching scenes.
-4. Choose an **Output Folder**. At least one Render Output must be enabled in the Shader Tree.
-5. Click **Review Batch** to see the camera names and frame count, then **Render Cameras** to start.
+### Option A: Install the .lpk file (recommended)
 
-The built-in renderer runs each camera sequentially with the current scene's resolution, materials, lighting, and quality settings. Enabled Render Outputs retain their existing image formats; outputs with no format set use PNG. This kit renders through Modo's `render.animation` command; third-party render engines such as Octane and V-Ray have not been integrated or tested.
+1. Download `MultiCameraRender-1.2.0.lpk`.
+2. Drag the file onto the Modo window.
+3. Restart Modo when Modo asks you to.
 
-Each run creates a unique directory:
+The kit includes the helper app for email settings. The standalone EXE also works by itself.
 
-```text
+### Option B: Install manually
+
+1. Copy the `MultiCameraRender` folder into your Modo Kits folder. A typical folder is `%APPDATA%\Luxology\Kits`.
+2. Make sure this file exists: `Kits\MultiCameraRender\index.cfg`.
+3. Restart Modo.
+
+## Render with the native kit
+
+**Before you start:** Enable at least one Render Output in the Shader Tree.
+
+1. In the Modo command entry, run `smcr.open`.
+   A pinned native form opens.
+   - You can bind this command to a key in the Input Editor.
+   - A launcher is also in the general Render Properties form.
+2. Set the frame range. Do one of these:
+   - Enter **First Frame**, **Last Frame**, and **Frame Step**.
+   - Click **Use Scene Render Range**.
+
+   The range includes the last frame if the last frame falls on a step.
+3. Select the cameras. Use the checkboxes, or use these buttons:
+   - **Select All**
+   - **Select None**
+   - **Use Selected Camera Items**
+4. Click **Refresh Cameras** if you add, delete, or rename a camera, or if you switch scenes.
+5. Set **Output Folder**.
+6. Click **Review Batch**. Check the camera names and the frame count.
+7. Click **Render Cameras**.
+
+### How the render works
+
+- The kit renders the cameras one after the other.
+- The kit uses the resolution, materials, lighting, and quality settings of the current scene.
+- Enabled Render Outputs keep their image formats. An output with no format uses PNG.
+- The kit renders with the Modo command `render.animation`.
+
+### What the kit restores
+
+After the batch, the kit restores these settings:
+
+- Original camera
+- Render range
+- Frame step
+- Output pattern
+- Output paths
+- Formats
+- Timeline time
+
+The kit restores them even if the render command fails.
+
+The scene can stay marked as modified, because the kit changes settings temporarily. The kit does not save your scene.
+
+## Output structure
+
+Each run creates a new directory:
+
+```
 Output Folder/
   batch_YYYYMMDD_HHMMSS_uniqueID/
     batch.json
@@ -41,26 +111,106 @@ Output Folder/
       ...
 ```
 
-The IDs prevent collisions between duplicate camera or output names. Frame numbering is enforced during the batch, including separate stereo-eye names. The original camera, render range, frame step, output pattern, output paths, formats, and timeline time are restored afterward, including when the render command raises an error. The scene may remain marked as modified because settings were temporarily edited; the plug-in does not save your scene.
+- The unique IDs prevent name collisions when cameras or outputs have the same name.
+- The kit enforces frame numbering during the batch. This includes separate stereo-eye names.
+- `batch.json` records the completed cameras, the stopped camera, and any restoration errors.
 
-## Stopping and limitations
+## Email notifications
 
-Rendering is synchronous and uses Modo's own progress/cancel UI. If Modo reports cancellation as an error, the rest of the batch stops and settings are restored. Cancellation behavior in the GUI has not been manually verified; there is no separate background queue or custom stop button. Already rendered files stay on disk. `batch.json` records completed cameras, a stopped camera, and any restoration errors.
+You can receive an email when a render completes or fails.
 
-Animated or channel-linked render-camera/range/output controls are rejected to avoid altering their animation or allowing a camera switch to override the batch. Camera transform animation is supported. Pass groups are not queued; this renders the current scene state for the chosen cameras.
+1. Open **Email Settings**.
+   - Desktop app: Click **Email Settings**.
+   - Native Modo kit: Click **Email Settings** or run `smcr.emailSettings`.
+2. Enter the recipient address and your SMTP server credentials.
+3. Enable the completion notice, the error notice, or both.
+4. Save the settings.
+
+Both interfaces use the same settings.
+
+**Password storage:**
+
+- You can select **Remember password for this Windows account**. Windows account encryption protects the saved password.
+- The native Modo kit needs a remembered password for authenticated SMTP.
+- The desktop app can keep the password in memory for the current session only.
+
+For full details, see [Email notifications in HEADLESS.md](HEADLESS.md#email-notifications).
+
+## Stop a render
+
+The native kit renders in one process. It uses the progress and cancel interface of Modo. There is no separate background queue and no custom stop button.
+
+- If Modo reports a cancel as an error, the rest of the batch stops. The kit restores your settings.
+- Images that are already rendered stay on disk.
+- A cancel in Modo can cause an error notice by email.
+
+> **Not verified:** No one has manually tested cancellation in the GUI.
+
+## Limitations
+
+- The kit rejects animated or channel-linked controls for the render camera, the render range, and the outputs. This prevents changes to your animation and prevents a camera switch from overriding the batch.
+- Camera transform animation is supported.
+- The kit does not queue pass groups. It renders the current scene state for the selected cameras.
 
 ## Verification
 
-Verified in **Modo 17.1v1, Windows**, using the actual built-in renderer: two cameras, frames 1 and 3 with step 2, color and alpha outputs, eight PNGs saved, original render settings restored, camera checkbox selection retained. Kit discovery and command registration were also verified from an isolated configuration.
+**Test environment:** Modo 17.1v1 on Windows, with the actual built-in renderer.
 
-Six Python tests cover invalid input, negative-frame counting, cancellation propagation, restoration errors, duplicate names, and distinct repeat-batch directories. Run `python test_core.py` from this directory.
+**Test result:** Two cameras, frames 1 and 3 (step 2), color and alpha outputs. The test saved eight PNG files. The original render settings were restored. The camera checkbox selection was kept.
 
-In 1.1.1, the actual `smcr.open`, camera-selection, and corrected palette-opening commands were executed successfully in a separate Modo 17.1 GUI process. Screenshot-based inspection remains blocked by the Windows computer-use runtime failing to start (`CreateProcessWithLogonW failed: 32`). Modo 801 is unsupported; other Modo releases and operating systems are untested.
+Other checks:
+
+- Kit discovery and command registration passed in an isolated configuration.
+- Six Python tests cover these cases: invalid input, negative-frame counting, cancellation propagation, restoration errors, duplicate names, and different directories for repeated batches.
+- In version 1.1.1, a separate Modo 17.1 GUI process ran `smcr.open`, camera selection, and the corrected palette-opening commands.
+
+Run the Python tests from this directory:
+
+```
+python test_core.py
+```
+
+**Known gaps:**
+
+- Screenshot-based inspection is blocked. The Windows computer-use runtime fails to start (`CreateProcessWithLogonW failed: 32`).
+- Other Modo releases and other operating systems are not tested.
 
 ## Source
 
-`MultiCameraRender/scripts/lxserv/smcr_plugin.py` loads the native commands from `scripts/smcr_commands.py`. `scripts/smcr_core.py` contains validation and batch execution, and `scripts/smcr_backend.py` supplies the shared Modo renderer adapter. `ui.cfg` defines the palette. `standalone` contains the desktop app, process runner, and headless worker. Build the desktop EXE/ZIP with `build_app.py`, then create the kit LPK/ZIP with `build_package.py`; the kit includes the desktop EXE for its email-settings window. Both exclude test renders and bytecode caches.
+| File | Purpose |
+| ---- | ------- |
+| `MultiCameraRender/scripts/lxserv/smcr_plugin.py` | Loads the native commands from `scripts/smcr_commands.py` |
+| `MultiCameraRender/scripts/smcr_core.py` | Validation and batch execution |
+| `MultiCameraRender/scripts/smcr_backend.py` | Shared Modo renderer adapter |
+| `MultiCameraRender/scripts/smcr_email.py` | SMTP, message format, shared email settings, encrypted password storage |
+| `MultiCameraRender/ui.cfg` | Palette definition |
+| `standalone/` | Desktop app, process runner, and headless worker |
 
-`scripts/smcr_email.py` handles SMTP, message formatting, shared email settings, and encrypted password storage. `python test_email.py` tests email delivery with stub transports; `python verify_native_email.py` verifies native completion/error hooks in Modo with a stub sender. These tests do not send real email.
+### Build
 
-The implementation follows Foundry's [Forms and plug-ins](https://learn.foundry.com/modo/developers/latest/SDK/pages/ui/User%20Interface%20and%20Plug-Ins.html), [Form Command List](https://learn.foundry.com/modo/developers/latest/sdk/pages/examples/Form%20Command%20List%20example.html), [render automation](https://learn.foundry.com/modo/developers/latest/SDK/pages/tutorials/Network%20Rendering.html), and [kit packaging](https://learn.foundry.com/modo/developers/latest/SDK/pages/general/general/Kits.html) documentation.
+1. Run `python build_app.py`. This builds the desktop EXE and ZIP.
+2. Run `python build_package.py`. This builds the kit LPK and ZIP. The kit includes the desktop EXE for its email-settings window.
+
+Both build scripts exclude test renders and bytecode caches.
+
+### Email tests
+
+These tests do not send real email.
+
+| Command | Purpose |
+| ------- | ------- |
+| `python test_email.py` | Tests email delivery with stub transports |
+| `python verify_native_email.py` | Verifies the native completion and error hooks in Modo with a stub sender |
+
+### Foundry documentation used
+
+- [Forms and plug-ins](https://learn.foundry.com/modo/developers/latest/SDK/pages/ui/User%20Interface%20and%20Plug-Ins.html)
+- [Form Command List](https://learn.foundry.com/modo/developers/latest/sdk/pages/examples/Form%20Command%20List%20example.html)
+- [Render automation](https://learn.foundry.com/modo/developers/latest/SDK/pages/tutorials/Network%20Rendering.html)
+- [Kit packaging](https://learn.foundry.com/modo/developers/latest/SDK/pages/general/general/Kits.html)
+
+## Release notes
+
+**1.1.1:** `smcr.open` opens a pinned native form. Before this fix, it opened an unavailable viewport. This caused an empty `(none)` window and error `8000001c`. The alternate palette definition now uses a correct single-viewport layout.
+
+After you update the kit, restart Modo. Modo then reloads the Python commands.

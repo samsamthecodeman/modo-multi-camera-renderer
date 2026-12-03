@@ -1,63 +1,239 @@
 # Multi-Camera Render desktop app
 
-Open **Multi-Camera Render.exe** from the `dist` folder. The portable ZIP also contains the executable; extract it before opening. No separate Python installation or Modo GUI plug-in installation is needed. Modo itself must be installed and licensed.
+The desktop app renders your Modo scene from several cameras in one batch. It runs Modo quietly in the background, so you never see Modo's main window or its render window. This keeps your screen clear while the images render.
 
-1. The app detects `modo_cl.exe`. If it does not, use **Modo > Browse** to choose the command-line renderer inside your Modo installation. For Modo 17.1 this is normally `C:\Program Files\Modo17.1v1\modo\modo_cl.exe`.
-2. Click **Scene > Browse** and choose a saved `.lxo` file. The app briefly starts Modo in headless mode, reads the cameras and scene render range, then exits that process. You can also type a path and click **Load / Refresh Scene**.
-3. Check the cameras to render, enter **First**, **Last**, and **Step**, and choose an output folder.
-4. Click **Render Cameras**. Progress shows the camera, frame number, and completed camera frames. **Open Output** opens the batch directory. **View Log** opens the Modo worker log.
-5. **Stop** terminates only the worker launched by this app. Completed images stay on disk; the active frame may be incomplete. Closing the app also stops its active worker.
+## Contents
 
-Every batch uses a fresh directory and camera/output names with unique IDs. Enabled scene render outputs keep their formats; blank formats default to PNG. Render quality and resolution come from the saved scene. Save scene changes in Modo before opening or refreshing that scene in this app.
+- [Requirements](#requirements)
+- [Start the app](#start-the-app)
+- [Render cameras](#render-cameras)
+- [Email notifications](#email-notifications)
+- [Memory and processes](#memory-and-processes)
+- [Configuration and compatibility](#configuration-and-compatibility)
+- [Verification](#verification)
+- [Run or rebuild from source](#run-or-rebuild-from-source)
+
+## Requirements
+
+- Windows
+- Modo installed and licensed (tested with Modo 17.1v1)
+- A saved `.lxo` scene file
+
+You do not need a separate Python installation or the Modo GUI plug-in.
+
+## Start the app
+
+1. Open `Multi-Camera Render.exe` in the `dist` folder.
+   If you use the portable ZIP, extract it first.
+
+## Render cameras
+
+1. Check the **Modo** path.
+   - The app detects `modo_cl.exe` automatically.
+   - If it does not, click **Modo > Browse**. Select `modo_cl.exe` in your Modo installation.
+   - For Modo 17.1, the normal path is `C:\Program Files\Modo17.1v1\modo\modo_cl.exe`.
+2. Select the scene.
+   1. Click **Scene > Browse**. Select a saved `.lxo` file. You can also type the path and click **Load / Refresh Scene**.
+   2. The app starts Modo in headless mode for a short time. It reads the cameras and the scene render range. Then it closes that process.
+3. Check the cameras to render.
+4. Enter **First**, **Last**, and **Step**.
+5. Choose an output folder.
+6. Click **Render Cameras**.
+   The progress display shows the camera, the frame number, and the number of completed camera frames.
+
+> **Important:** Save your scene changes in Modo before you open or refresh the scene in the app. The app reads the saved file.
+
+### Buttons
+
+| Button | Action |
+| ------ | ------ |
+| **Open Output** | Opens the batch directory. |
+| **View Log** | Opens the Modo worker log. |
+| **Stop** | Stops only the worker that this app started. Completed images stay on disk. The active frame can be incomplete. |
+
+If you close the app, it stops the active worker.
+
+### Output rules
+
+- Each batch uses a new directory. Camera names and output names have unique IDs.
+- Enabled scene render outputs keep their formats. A blank format becomes PNG.
+- The resolution and the render quality come from the saved scene.
 
 ## Email notifications
 
-Click **Email Settings** in the desktop app, or use **Email Settings** / `smcr.emailSettings` in the native Modo panel. Both open the same small configuration window and share one configuration.
+You can receive an email when a render completes or fails. Notifications are off by default.
 
-1. Enable **Email render notifications** and choose **Render completed**, **Render error**, or both.
-2. Enter one recipient address, a From address, and the SMTP server, port, security mode, username, and password provided by your mail service. STARTTLS commonly uses 587; SSL/TLS commonly uses 465. The app supports SMTP username/password authentication, including provider-issued SMTP/app passwords; OAuth-only SMTP accounts require a compatible SMTP relay.
-3. Optionally select **Remember password for this Windows account**. The saved password is encrypted using Windows DPAPI. Without this option, the standalone app retains the password only for its current session. Native Modo needs the encrypted remembered password for authenticated SMTP because its settings helper exits after saving.
-4. **Send Test Email** sends a real test to the entered recipient. This is the only explicit test-send action; opening or saving settings does not send mail. Save the configuration when ready.
+### Set up
 
-Completion and error notices contain the scene path, frame range, camera names, output folder, elapsed time, and any render error. Render images, logs, and traceback files are not attached. The desktop app reports camera-frame progress; native failure notices may have an unknown partial-frame count.
+1. Open **Email Settings**.
+   - Desktop app: Click **Email Settings**.
+   - Native Modo panel: Click **Email Settings** or run `smcr.emailSettings`.
 
-Delivery runs in a background thread after the render outcome is known, including before a render-error dialog blocks for user input. Mail-server failures are displayed separately and never change the render result. The desktop app shows delivery status beside **Email Settings**; the native panel offers **Email Status** / `smcr.emailStatus`. “Accepted by mail server” does not guarantee inbox delivery, so check spam filtering if needed. Automatic retries are omitted to avoid duplicate notifications after an ambiguous server response.
+   Both open the same window and use the same settings.
+2. Select **Email render notifications**.
+3. Select **Render completed**, **Render error**, or both.
+4. Enter these values:
+   - One recipient address
+   - A From address
+   - The SMTP server, port, security mode, username, and password from your mail service
+5. (Optional) Select **Remember password for this Windows account**.
+6. (Optional) Click **Send Test Email**.
+7. Save the settings.
 
-Desktop scene inspection and **Stop** do not send completion/error notices. If cancelling a native Modo render is reported by Modo as a render error, it can generate an error notice. Closing the desktop app stops the render; if an email is already sending, the app waits for that bounded SMTP operation to finish before exiting.
+**SMTP notes:**
 
-Shared settings are stored in `%LOCALAPPDATA%\MultiCameraRender\email.json`. Passwords are never written in plaintext to this file, job files, or notification logs. Encrypted passwords are tied to the Windows account that saved them. Delivery results are retained under `%LOCALAPPDATA%\MultiCameraRender\notifications`; they contain status and sanitized errors, not credentials. Notifications are disabled by default.
+- STARTTLS usually uses port 587.
+- SSL/TLS usually uses port 465.
+- The app supports SMTP username and password authentication. This includes SMTP passwords and app passwords from your provider.
+- Accounts that use OAuth only need a compatible SMTP relay.
+
+**Password notes:**
+
+- Windows DPAPI encrypts a remembered password. Only the Windows account that saved it can use it.
+- If you do not select the remember option, the desktop app keeps the password only for the current session.
+- Native Modo needs a remembered password for authenticated SMTP. Its settings helper exits after it saves.
+
+**Test email:** **Send Test Email** sends a real email to the recipient. It is the only action that sends a test. Opening or saving the settings does not send email.
+
+### What the notices contain
+
+A completion notice or an error notice contains:
+
+- Scene path
+- Frame range
+- Camera names
+- Output folder
+- Elapsed time
+- Render error (if any)
+
+The notice does **not** contain render images, logs, or traceback files.
+
+The desktop app reports progress in camera frames. A native failure notice can show an unknown number of partial frames.
+
+### Delivery behavior
+
+- Delivery runs in a background thread after the render result is known. This includes the time before a render-error dialog waits for input.
+- A mail server failure shows separately. It does not change the render result.
+- The desktop app shows the delivery status next to **Email Settings**. The native panel has **Email Status** (`smcr.emailStatus`).
+- "Accepted by mail server" does not guarantee delivery to the inbox. Check your spam filter if the email does not arrive.
+- The app does not retry automatically. This prevents duplicate notices after an unclear server response.
+
+### When no notice is sent
+
+- Desktop scene inspection does not send a notice.
+- **Stop** does not send a notice.
+- In native Modo, a cancel that Modo reports as a render error can send an error notice.
+- If you close the desktop app while an email is sending, the app waits for the SMTP operation to finish. The wait has a time limit.
+
+### Where the data is stored
+
+| Data | Location |
+| ---- | -------- |
+| Shared settings | `%LOCALAPPDATA%\MultiCameraRender\email.json` |
+| Delivery results | `%LOCALAPPDATA%\MultiCameraRender\notifications` |
+
+Delivery results contain status and sanitized errors. They do not contain credentials.
+The app never writes passwords as plain text to the settings file, the job files, or the notification logs.
 
 ## Memory and processes
 
-The app launches **modo_cl.exe**, not **modo.exe**. It never opens Modo's main interface or Render Display. No Modo process is retained while the app sits idle after a scene scan or completed render. A render worker loads the scene once and renders one frame at a time, across the chosen cameras, then exits and releases its process memory.
+- The app starts `modo_cl.exe`, not `modo.exe`.
+- When the app is idle after a scene scan or a completed render, no Modo process stays open.
+- A render worker loads the scene once. It renders one frame at a time across the selected cameras. Then it exits and releases its memory.
 
-The scene, textures, geometry, and renderer still require RAM (and possibly GPU memory depending on the scene's renderer). Headless mode removes the main application GUI overhead; it does not remove the render engine or guarantee a particular memory reduction. If you already have Modo open separately, close it yourself to free that process's memory; this app does not close other Modo sessions.
+The scene, textures, and geometry still use RAM. Depending on the renderer, they can also use GPU memory. Headless mode removes the overhead of the Modo main GUI. It does not remove the render engine. It does not guarantee a specific memory reduction.
+
+If you have Modo open separately, close it yourself to free its memory. This app does not close other Modo sessions.
 
 ## Configuration and compatibility
 
-The default uses clean render preferences and Modo's built-in resource files. Check **Use Modo's saved configuration** if a scene needs installed kits, custom path aliases, preferences, or additional config imports. This keeps unrelated kit startup callbacks out of a clean worker. Resource lookup also uses the scene's own directory. Missing assets must still be resolved normally.
+### Configuration
 
-The worker always loads its bundled render code, even if an older Multi-Camera Render kit is installed. It does not save the scene or overwrite saved Modo preferences. Job descriptions, logs, and status files are retained in the Windows temporary directory under `smcr_*` for troubleshooting. Local app settings remember the Modo executable, output folder, and config choice.
+By default, the worker uses clean render preferences and the built-in resource files of Modo.
 
-This version targets **Windows and Modo's built-in renderer**. Third-party render-engine automation and pass-group queues are not implemented. Animated camera transforms are supported. Animated or linked render-camera/range/output controls are rejected to avoid batch overrides being replaced during rendering. One-frame render calls provide progress between frames; this can have more per-frame overhead than Modo's continuous animation command.
+To use installed kits, custom path aliases, preferences, or extra config imports:
 
-**Modo 801 is not supported.** Its Python 2.7 interpreter and scripting modules do not satisfy this implementation's requirements. The desktop EXE's bundled Python does not replace the interpreter embedded in Modo. Modo 17.1v1 on Windows is the tested host; other releases are unverified. Version 1.1.1 reports this limitation explicitly when an older Python host is selected.
+1. Select **Use Modo's saved configuration**.
+
+If you do not select this option, unrelated kit startup callbacks do not run in the worker.
+
+Other configuration behavior:
+
+- Resource lookup also uses the directory of the scene. You must still resolve missing assets normally.
+- The worker always loads its bundled render code. It does this even if an older Multi-Camera Render kit is installed.
+- The worker does not save the scene. It does not overwrite saved Modo preferences.
+- Job descriptions, logs, and status files stay in the Windows temporary directory in `smcr_*` folders. Use them for troubleshooting.
+- The app remembers the Modo executable, the output folder, and the config choice.
+
+### Compatibility
+
+| Item | Status |
+| ---- | ------ |
+| Modo 17.1v1 on Windows | Tested |
+| Modo 801 | **Not supported** |
+| Other Modo releases | Not verified |
+| Modo built-in renderer | Supported |
+| Third-party render engines | Not implemented |
+| Pass-group queues | Not implemented |
+| Animated camera transforms | Supported |
+| Animated or linked render-camera, range, or output controls | Rejected |
+
+The app rejects animated or linked controls. This prevents the batch settings from being replaced during rendering.
+
+Modo 801 uses Python 2.7. Its scripting modules do not meet the requirements of this software. The Python bundled with the EXE does not replace the Python in Modo. Since version 1.1.1, the app shows a message when you select an older Python host.
+
+The app renders one frame per call, so it can show progress between frames. This can add more overhead for each frame than the continuous animation command of Modo.
 
 ## Verification
 
-Tested with Modo 17.1v1: saved scene opened headlessly, two cameras discovered, frames 1 and 3 rendered for both cameras, eight PNGs saved across color/alpha outputs, source scene hash unchanged, worker processes exited. Invalid scene handling, worker termination, and desktop layout construction passed. Automated checks do not replace a visual inspection of the desktop layout.
+**Tested with Modo 17.1v1:**
 
-The frame-range and camera-selection workflow uses a compact charcoal interface with Modo-like spacing, fields, and buttons. As a separate Windows app it uses its own widgets, rather than Modo's native Forms system.
+- A saved scene opened in headless mode.
+- The app found two cameras.
+- The app rendered frames 1 and 3 for both cameras.
+- The app saved eight PNG files across the color and alpha outputs.
+- The hash of the source scene did not change.
+- The worker processes exited.
 
-## Running or rebuilding the source
+Also passed: invalid scene handling, worker termination, and desktop layout construction.
 
-- With system Python installed, open `standalone/app.pyw` or `Launch Multi-Camera Render.cmd`.
-- Core checks: `python test_core.py`.
-- Email regression checks (stub SMTP; no real mail): `python test_email.py`.
-- Native email hooks (stub sender; no real mail): `python verify_native_email.py`.
-- Real Modo integration checks: `python verify_headless.py` (creates disposable files under `verification-headless`).
-- Native Modo window regression: `python verify_native_ui.py` (uses a separate GUI process and disposable configuration).
-- Desktop build: install PyInstaller with `python -m pip install --target .build/packaging pyinstaller`, then run `python build_app.py`.
-- Build the desktop EXE first, then run `python build_package.py` for the Modo kit; the kit bundles that EXE as its email-settings helper.
+> **Note:** Automated checks do not replace a visual inspection of the desktop layout.
 
-The process/pipe integration follows Foundry's [headless Modo documentation](https://learn.foundry.com/modo/developers/latest/SDK/pages/general/systems/Headless.html).
+The desktop app uses its own widgets, not the Modo Forms system. It has a compact charcoal interface with Modo-like spacing, fields, and buttons.
+
+## Run or rebuild from source
+
+### Run the app
+
+Use one of these methods (system Python required):
+
+- Open `standalone/app.pyw`.
+- Open `Launch Multi-Camera Render.cmd`.
+
+### Run the tests
+
+| Command | Purpose | Notes |
+| ------- | ------- | ----- |
+| `python test_core.py` | Core checks | |
+| `python test_email.py` | Email regression checks | Uses stub SMTP. Sends no real email. |
+| `python verify_native_email.py` | Native email hook checks | Uses a stub sender. Sends no real email. |
+| `python verify_headless.py` | Real Modo integration checks | Creates disposable files in `verification-headless`. |
+| `python verify_native_ui.py` | Native Modo window regression | Uses a separate GUI process and a disposable configuration. |
+
+### Build
+
+1. Install PyInstaller:
+   ```
+   python -m pip install --target .build/packaging pyinstaller
+   ```
+2. Build the desktop EXE:
+   ```
+   python build_app.py
+   ```
+3. Build the Modo kit:
+   ```
+   python build_package.py
+   ```
+   The kit includes the EXE from step 2 as its email-settings helper. Always do step 2 first.
+
+The process and pipe integration follows the Foundry [headless Modo documentation](https://learn.foundry.com/modo/developers/latest/SDK/pages/general/systems/Headless.html).
