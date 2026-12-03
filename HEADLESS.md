@@ -1,6 +1,6 @@
 # Multi-Camera Render desktop app
 
-The desktop app renders a frame range through several cameras. It uses `modo_cl.exe` (headless Modo). It never opens the Modo main interface or the Render Display.
+Open **Multi-Camera Render.exe** from the `dist` folder. The portable ZIP also contains the executable; extract it before opening. No separate Python installation or Modo GUI plug-in installation is needed. Modo itself must be installed and licensed.
 
 ## Contents
 
