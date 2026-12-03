@@ -1,9 +1,8 @@
 # Multi-Camera Render for Modo
 
-Multi-Camera Render saves you from rendering each camera by hand. Pick the cameras you want and the frames you want. The software then renders all of them in one batch and saves the images in neat folders. It comes in two forms:
+**Standalone desktop app:** open `dist/Multi-Camera Render.exe` to choose a saved scene, cameras, and frame range, then render through `modo_cl.exe` without opening Modo's main GUI. See [HEADLESS.md](HEADLESS.md) for setup, memory behavior, and compatibility. Version 1.2.0 includes the desktop app, native Modo kit, and optional completion/error email notifications for both.
 
-- **Desktop app (Windows):** A separate program that renders your scene without opening Modo's main window. See [HEADLESS.md](HEADLESS.md).
-- **Modo kit:** A panel inside Modo that looks like the rest of Modo. You do not need to install anything else.
+Native Modo kit for rendering one frame range through a checklist of cameras. Uses Modo's own Forms system: native numeric fields, camera checkboxes, dividers, buttons, and a resizable palette that follows your Modo theme. No Qt stylesheet, external Python, or pip dependencies.
 
 **Download:** [Latest release](https://github.com/samsamthecodeman/modo-multi-camera-renderer/releases/latest)
 

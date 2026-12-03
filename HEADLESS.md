@@ -1,6 +1,6 @@
 # Multi-Camera Render desktop app
 
-The desktop app renders your Modo scene from several cameras in one batch. It runs Modo quietly in the background, so you never see Modo's main window or its render window. This keeps your screen clear while the images render.
+The desktop app renders a frame range through several cameras. It uses `modo_cl.exe` (headless Modo). It never opens the Modo main interface or the Render Display.
 
 ## Contents
 
