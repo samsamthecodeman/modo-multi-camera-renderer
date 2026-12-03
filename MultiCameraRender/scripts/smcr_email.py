@@ -38,7 +38,7 @@ def _address(value, label):
     return value
 
 
-def validate_settings(settings, password=None):
+def validate_connection_settings(settings):
     result = settings_with_defaults(settings)
     result['host'] = str(result['host']).strip()
     if not result['host'] or any(c.isspace() or c in '/\\\x00' for c in result['host']):
@@ -51,6 +51,15 @@ def validate_settings(settings, password=None):
         raise ValueError('SMTP port must be from 1 to 65535.')
     if result['security'] not in ('STARTTLS', 'SSL/TLS'):
         raise ValueError('Choose STARTTLS or SSL/TLS.')
+    if result['port'] == 465 and result['security'] != 'SSL/TLS':
+        raise ValueError('Port 465 requires SSL/TLS. Use port 587 for STARTTLS.')
+    if result['port'] == 587 and result['security'] != 'STARTTLS':
+        raise ValueError('Port 587 requires STARTTLS. Use port 465 for SSL/TLS.')
+    return result
+
+
+def validate_settings(settings, password=None):
+    result = validate_connection_settings(settings)
     result['sender'] = _address(result['sender'], 'From')
     result['recipient'] = _address(result['recipient'], 'Recipient')
     result['username'] = str(result['username']).strip()
@@ -136,24 +145,98 @@ def make_message(settings, context, status=None):
     return message
 
 
-def send_email(settings, password, context=None, status=None):
-    settings = validate_settings(settings, password)
-    message = make_message(settings, context or {}, status)
-    tls = ssl.create_default_context()
-    if settings['security'] == 'SSL/TLS':
-        connection = smtplib.SMTP_SSL(settings['host'], settings['port'], timeout=15, context=tls)
-    else:
-        connection = smtplib.SMTP(settings['host'], settings['port'], timeout=15)
-    with connection as server:
-        server.ehlo()
+class SMTPDiagnosticError(RuntimeError):
+    def __init__(self, phase, settings, error, password):
+        self.phase = phase
+        target = '{0}:{1} ({2})'.format(settings['host'], settings['port'], settings['security'])
+        if isinstance(error, smtplib.SMTPAuthenticationError):
+            detail = 'Login rejected (SMTP {0}). Check the SMTP username and app password.'.format(error.smtp_code)
+        elif isinstance(error, smtplib.SMTPServerDisconnected):
+            detail = 'The server closed the connection unexpectedly.'
+        elif isinstance(error, ssl.SSLError):
+            detail = 'TLS negotiation failed: ' + str(error)
+        elif isinstance(error, (TimeoutError, ConnectionError)):
+            detail = 'The connection timed out or was interrupted: ' + str(error)
+        else:
+            detail = str(error)
+        if phase == 'Signing in' and settings['host'].lower() in ('smtp.gmail.com', 'smtp.googlemail.com'):
+            detail += ' Gmail requires a Google account address and a Google app password, with 2-Step Verification enabled.'
+        elif isinstance(error, smtplib.SMTPServerDisconnected):
+            detail += ' Check that the port matches the TLS mode, or try the other supported port.'
+        super().__init__(safe_error(phase + ' failed at ' + target + ': ' + detail, password))
+
+
+def _login_once(server, username, password):
+    # smtplib.login retries the same credentials using other advertised methods.
+    # A later disconnect can hide the first useful authentication rejection.
+    features = server.esmtp_features
+    original = features.get('auth', '') if isinstance(features, dict) else ''
+    advertised = original.upper().split()
+    chosen = next((m for m in ('CRAM-MD5', 'PLAIN', 'LOGIN') if m in advertised), None)
+    if chosen:
+        features['auth'] = chosen
+    try:
+        server.login(username, password)
+    finally:
+        if chosen:
+            features['auth'] = original
+
+
+def _smtp_operation(settings, password='', message=None):
+    phase = 'Connecting / waiting for SMTP greeting'
+    server = None
+    try:
+        tls = ssl.create_default_context()
+        if settings['security'] == 'SSL/TLS':
+            server = smtplib.SMTP_SSL(settings['host'], settings['port'], timeout=15, context=tls)
+        else:
+            server = smtplib.SMTP(settings['host'], settings['port'], timeout=15)
+        phase = 'SMTP greeting'
+        code, response = server.ehlo()
+        if code != 250:
+            raise smtplib.SMTPHeloError(code, response)
         if settings['security'] == 'STARTTLS':
+            phase = 'STARTTLS negotiation'
             server.starttls(context=tls)
-            server.ehlo()
+            phase = 'SMTP greeting after STARTTLS'
+            code, response = server.ehlo()
+            if code != 250:
+                raise smtplib.SMTPHeloError(code, response)
+        if message is None:
+            return {'host': settings['host'], 'port': settings['port'],
+                    'security': settings['security'], 'tls_verified': True,
+                    'login_attempted': False, 'email_sent': False}
         if settings['username']:
-            server.login(settings['username'], password)
+            phase = 'Signing in'
+            _login_once(server, settings['username'], password)
+        phase = 'Sending message'
         refused = server.send_message(message, from_addr=settings['sender'], to_addrs=[settings['recipient']])
         if refused:
             raise RuntimeError('The mail server refused the recipient.')
+        # The server accepted DATA already. A QUIT/cleanup failure must not turn
+        # an accepted message into a false failure or encourage duplicate sends.
+        try:
+            server.quit()
+        except Exception:
+            pass
+    except Exception as error:
+        raise SMTPDiagnosticError(phase, settings, error, password) from None
+    finally:
+        if server is not None:
+            try:
+                server.close()
+            except Exception:
+                pass
+
+
+def check_connection(settings):
+    """Check SMTP greeting and TLS only. Never authenticates or sends a message."""
+    return _smtp_operation(validate_connection_settings(settings))
+
+
+def send_email(settings, password, context=None, status=None):
+    settings = validate_settings(settings, password)
+    _smtp_operation(settings, password, make_message(settings, context or {}, status))
 
 
 def safe_error(error, password):
@@ -192,11 +275,13 @@ def save_settings(settings, password):
 
 
 class EmailTask:
-    def __init__(self, settings, password, context=None, status=None):
+    def __init__(self, settings, password, context=None, status=None, connection_only=False):
         # Validate before starting a thread; errors never need to expose credentials.
-        self.settings = validate_settings(dict(settings), password)
+        self.settings = (validate_connection_settings(settings) if connection_only
+                         else validate_settings(dict(settings), password))
         self.path = data_directory() / 'notifications' / (uuid.uuid4().hex + '.json')
-        initial = {'state': 'sending', 'kind': 'test' if status is None else 'render',
+        initial = {'state': 'sending', 'kind': 'connection' if connection_only else ('test' if status is None else 'render'),
+                   'host': self.settings['host'], 'port': self.settings['port'], 'security': self.settings['security'],
                    'recipient': self.settings['recipient'],
                    'started': datetime.now(timezone.utc).isoformat()}
         _write_json(self.path, initial)
@@ -204,10 +289,14 @@ class EmailTask:
         def deliver():
             result = dict(initial)
             try:
-                send_email(self.settings, password, context, status)
-                result.update(state='sent', finished=datetime.now(timezone.utc).isoformat())
+                if connection_only:
+                    result.update(check_connection(self.settings), state='connected')
+                else:
+                    send_email(self.settings, password, context, status)
+                    result['state'] = 'sent'
+                result['finished'] = datetime.now(timezone.utc).isoformat()
             except Exception as error:
-                result.update(state='failed', error=safe_error(error, password),
+                result.update(state='failed', error=safe_error(error, password), phase=getattr(error, 'phase', None),
                               finished=datetime.now(timezone.utc).isoformat())
             try:
                 _write_json(self.path, result)

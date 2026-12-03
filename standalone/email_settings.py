@@ -46,7 +46,12 @@ def show_email_settings(app, standalone=False, native=False):
         else:
             widget = ttk.Entry(panel, textvariable=fields[key], width=40, show='*' if key == 'password' else '')
         widget.grid(row=row, column=1, sticky='ew', pady=5)
-    note = 'STARTTLS normally uses port 587; SSL/TLS normally uses 465.\nUse the SMTP credentials supplied by your email provider.'
+        if key == 'security':
+            def match_port(event):
+                if fields['port'].get() in ('465', '587'):
+                    fields['port'].set('465' if fields['security'].get() == 'SSL/TLS' else '587')
+            widget.bind('<<ComboboxSelected>>', match_port)
+    note = 'STARTTLS: port 587. SSL/TLS: port 465.\nGmail: use your Google account address and a Google app password (requires 2-Step Verification).'
     if native:
         note += '\nNative Modo needs the password remembered (encrypted) to send after rendering.'
     ttk.Label(panel, text=note,
@@ -87,9 +92,17 @@ def show_email_settings(app, standalone=False, native=False):
         except Exception as error:
             messagebox.showerror('Email Settings', smcr_email.safe_error(error, fields['password'].get()), parent=dialog)
 
+    def check():
+        try:
+            settings, secret = collect()
+            app.start_email(smcr_email.EmailTask(settings, '', connection_only=True), label='Connection check')
+        except Exception as error:
+            messagebox.showerror('Connection Check', str(error), parent=dialog)
+
     buttons = ttk.Frame(panel)
     buttons.grid(row=12, column=0, columnspan=2, sticky='ew')
-    ttk.Button(buttons, text='Send Test Email', command=test).pack(side='left')
+    ttk.Button(buttons, text='Check Connection', command=check).pack(side='left')
+    ttk.Button(buttons, text='Send Test Email', command=test).pack(side='left', padx=6)
     ttk.Button(buttons, text='Cancel', command=close).pack(side='right')
     ttk.Button(buttons, text='Save', command=save).pack(side='right', padx=8)
     dialog.protocol('WM_DELETE_WINDOW', close)

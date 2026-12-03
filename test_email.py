@@ -57,6 +57,7 @@ class EmailTests(unittest.TestCase):
         server.__enter__ = Mock(return_value=server)
         server.__exit__ = Mock(return_value=False)
         server.send_message.return_value = {}
+        server.ehlo.return_value = (250, b'OK')
         with patch('smcr_email.smtplib.SMTP', return_value=server) as smtp:
             smcr_email.send_email(SETTINGS, 'test-password', CONTEXT, {'state': 'complete'})
         smtp.assert_called_once_with('smtp.example.invalid', 587, timeout=15)
@@ -70,10 +71,72 @@ class EmailTests(unittest.TestCase):
         server.__enter__ = Mock(return_value=server)
         server.__exit__ = Mock(return_value=False)
         server.send_message.return_value = {}
+        server.ehlo.return_value = (250, b'OK')
         with patch('smcr_email.smtplib.SMTP_SSL', return_value=server) as smtp:
             smcr_email.send_email(dict(SETTINGS, security='SSL/TLS', port=465), 'test-password')
         self.assertEqual(smtp.call_args.args, ('smtp.example.invalid', 465))
         server.starttls.assert_not_called()
+
+    def test_connection_check_never_authenticates_or_sends(self):
+        server = Mock()
+        server.ehlo.return_value = (250, b'OK')
+        with patch('smcr_email.smtplib.SMTP', return_value=server):
+            result = smcr_email.check_connection({'host': 'smtp.example.invalid', 'port': 587, 'security': 'STARTTLS'})
+        self.assertTrue(result['tls_verified'])
+        self.assertFalse(result['login_attempted'])
+        self.assertFalse(result['email_sent'])
+        server.login.assert_not_called()
+        server.send_message.assert_not_called()
+        server.close.assert_called_once()
+
+    def test_wrong_port_and_security_are_rejected_before_connecting(self):
+        with patch('smcr_email.smtplib.SMTP') as connect:
+            with self.assertRaisesRegex(ValueError, '465 requires SSL/TLS'):
+                smcr_email.check_connection(dict(SETTINGS, port=465))
+            with self.assertRaisesRegex(ValueError, '587 requires STARTTLS'):
+                smcr_email.check_connection(dict(SETTINGS, security='SSL/TLS'))
+        connect.assert_not_called()
+
+    def test_authentication_rejection_is_not_hidden_by_a_retry_disconnect(self):
+        server = smcr_email.smtplib.SMTP(local_hostname='renderer.local')
+        server.ehlo_resp = b'OK'
+        server.esmtp_features = {'auth': 'PLAIN LOGIN'}
+        server.auth = Mock(side_effect=[smcr_email.smtplib.SMTPAuthenticationError(535, b'Login rejected'),
+                                       smcr_email.smtplib.SMTPServerDisconnected('Disconnected')])
+        with self.assertRaises(smcr_email.smtplib.SMTPAuthenticationError):
+            smcr_email._login_once(server, 'test-user', 'test-password')
+        server.auth.assert_called_once()
+        self.assertEqual(server.esmtp_features['auth'], 'PLAIN LOGIN')
+
+    def test_authentication_disconnect_names_the_stage_and_redacts_secret(self):
+        server = Mock()
+        server.ehlo.return_value = (250, b'OK')
+        server.login.side_effect = smcr_email.smtplib.SMTPServerDisconnected('test-password')
+        with patch('smcr_email.smtplib.SMTP', return_value=server):
+            with self.assertRaises(smcr_email.SMTPDiagnosticError) as caught:
+                smcr_email.send_email(dict(SETTINGS, host='smtp.gmail.com'), 'test-password')
+        self.assertEqual(caught.exception.phase, 'Signing in')
+        self.assertIn('Google app password', str(caught.exception))
+        self.assertNotIn('test-password', str(caught.exception))
+
+    def test_greeting_rejection_prevents_authentication(self):
+        server = Mock()
+        server.ehlo.return_value = (550, b'Bad greeting')
+        with patch('smcr_email.smtplib.SMTP', return_value=server):
+            with self.assertRaises(smcr_email.SMTPDiagnosticError) as caught:
+                smcr_email.send_email(SETTINGS, 'test-password')
+        self.assertEqual(caught.exception.phase, 'SMTP greeting')
+        server.login.assert_not_called()
+        server.send_message.assert_not_called()
+
+    def test_quit_failure_does_not_report_accepted_email_as_failed(self):
+        server = Mock()
+        server.ehlo.return_value = (250, b'OK')
+        server.send_message.return_value = {}
+        server.quit.side_effect = smcr_email.smtplib.SMTPServerDisconnected('Closed after DATA')
+        with patch('smcr_email.smtplib.SMTP', return_value=server):
+            smcr_email.send_email(SETTINGS, 'test-password')
+        server.send_message.assert_called_once()
 
     def test_delivery_failure_is_reported_without_raising_or_password(self):
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {'LOCALAPPDATA': folder}):

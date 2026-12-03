@@ -237,3 +237,13 @@ Use one of these methods (system Python required):
    The kit includes the EXE from step 2 as its email-settings helper. Always do step 2 first.
 
 The process and pipe integration follows the Foundry [headless Modo documentation](https://learn.foundry.com/modo/developers/latest/SDK/pages/general/systems/Headless.html).
+
+## Troubleshooting Gmail SMTP
+
+Use `smtp.gmail.com` with port **587 / STARTTLS** or **465 / SSL/TLS**. The username must be the Google/Gmail or Google Workspace mailbox you are authenticating. For an initial test, use that same address as From.
+
+For password-based authentication, use a **Google app password**, not your normal Google sign-in password. Enable 2-Step Verification first, then create an app password at [Google App Passwords](https://myaccount.google.com/apppasswords). Google explains the account requirements in its [app-password guide](https://support.google.com/accounts/answer/185833). Enter the generated password in the renderer's Password field and click Send Test Email. Some managed Google Workspace accounts restrict app passwords; contact the administrator if the option is unavailable.
+
+Version 1.2.2 adds **Check Connection**. This tests the server greeting and TLS only: it does not authenticate, validate credentials, or send email. A successful connection check followed by a failure at **Signing in** points to credentials or account policy. An error at **Connecting**, **SMTP greeting**, or **STARTTLS negotiation** instead identifies a connection/protocol problem. Each error includes the host, port, and security mode.
+
+The application now keeps the first authentication rejection instead of retrying the same credentials with another advertised method and potentially replacing that error with a disconnect. Cleanup errors after the server has already accepted a message do not mark that message as failed.

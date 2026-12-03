@@ -1,12 +1,12 @@
 # Multi-Camera Render for Modo
 
-**Standalone desktop app:** open `dist/Multi-Camera Render.exe` to choose a saved scene, cameras, and frame range, then render through `modo_cl.exe` without opening Modo's main GUI. See [HEADLESS.md](HEADLESS.md) for setup, memory behavior, and compatibility. Version 1.2.1 includes the desktop app, native Modo kit, and optional completion/error email notifications for both.
+**Standalone desktop app:** open `dist/Multi-Camera Render.exe` to choose a saved scene, cameras, and frame range, then render through `modo_cl.exe` without opening Modo's main GUI. See [HEADLESS.md](HEADLESS.md) for setup, memory behavior, and compatibility. Version 1.2.2 includes the desktop app, native Modo kit, and optional completion/error email notifications for both.
 
 Native Modo kit for rendering one frame range through a checklist of cameras. Uses Modo's own Forms system: native numeric fields, camera checkboxes, dividers, buttons, and a resizable palette that follows your Modo theme. No Qt stylesheet, external Python, or pip dependencies.
 
 **Download:** [Latest release](https://github.com/samsamthecodeman/modo-multi-camera-renderer/releases/latest)
 
-Version 1.2.1 includes the desktop app, the native Modo kit, and optional email notifications for completion and errors.
+Version 1.2.2 includes the desktop app, the native Modo kit, and optional email notifications for completion and errors.
 
 ## Contents
 
@@ -38,7 +38,7 @@ The desktop app includes its own modern Python. The render worker still runs in 
 
 ### Option A: Install the .lpk file (recommended)
 
-1. Download `MultiCameraRender-1.2.1.lpk`.
+1. Download `MultiCameraRender-1.2.2.lpk`.
 2. Drag the file onto the Modo window.
 3. Restart Modo when Modo asks you to.
 
@@ -215,3 +215,5 @@ These tests do not send real email.
 After you update the kit, restart Modo. Modo then reloads the Python commands.
 
 **1.2.1:** Larger, high-contrast checkbox indicators throughout the desktop app and email settings. Selected boxes have an orange fill and a white checkmark; unchecked boxes have a dark fill and a visible gray outline.
+
+**1.2.2:** SMTP errors now identify the failed stage and connection settings. A connection-only check tests SMTP/TLS without signing in or sending email. Authentication uses one mechanism per attempt so a later disconnect cannot hide the original login rejection.

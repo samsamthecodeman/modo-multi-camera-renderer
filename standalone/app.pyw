@@ -299,6 +299,8 @@ class App(tk.Tk):
             result = task.poll()
             if result['state'] == 'sending':
                 remaining.append((task, label))
+            elif result['state'] == 'connected':
+                self.mail_status.set(label + ': SMTP and TLS succeeded. No login or email was attempted.')
             elif result['state'] == 'sent':
                 self.mail_status.set(label + ': accepted by mail server for ' + result['recipient'])
             else:
@@ -317,6 +319,13 @@ if __name__ == '__main__':
         app.withdraw()
         show_email_settings(app, standalone=True, native=sys.argv[1] == '--email-settings-native')
         app.mainloop()
+    elif len(sys.argv) == 6 and sys.argv[1] == '--check-smtp':
+        try:
+            result = smcr_email.check_connection({'host': sys.argv[2], 'port': sys.argv[3], 'security': sys.argv[4]})
+            result['state'] = 'connected'
+        except Exception as error:
+            result = {'state': 'failed', 'error': str(error)}
+        Path(sys.argv[5]).write_text(json.dumps(result, indent=2), encoding='utf-8')
     elif len(sys.argv) == 4 and sys.argv[1] == '--verify-installation':
         # Exercise frozen-app resources and Tk startup in automated packaging QA.
         import time
