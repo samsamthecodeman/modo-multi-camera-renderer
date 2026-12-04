@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'MultiCameraRender', 'scripts'))
-from smcr_core import run_batch, safe_name, validate
+from smcr_core import run_batch, readable_name, unique_names, create_render_folder, validate
 
 CAMERAS = [{'id': 'camera1', 'name': 'Camera'}, {'id': 'camera2', 'name': 'Camera'}]
 
@@ -80,13 +80,46 @@ class BatchTests(unittest.TestCase):
             b = run_batch(Backend(), 1, 1, 1, CAMERAS, folder)
             self.assertNotEqual(a, b)
 
-    def test_unsafe_and_duplicate_names(self):
-        self.assertNotEqual(safe_name('Camera', '1'), safe_name('Camera', '2'))
-        for label in ('../Camera', 'CON', 'AUX', 'a\\b:c', '   ', '\u6444\u50cf\u673a'):
-            result = safe_name(label, 'id')
-            self.assertTrue(result.startswith('c_'))
-            self.assertNotIn('/', result)
-            self.assertNotIn('\\', result)
+    def test_readable_names_are_safe_and_keep_spaces_and_unicode(self):
+        self.assertEqual(readable_name('CAM 01 - Orbit'), 'CAM 01 - Orbit')
+        self.assertEqual(readable_name('Caf\u00e9'), 'Caf\u00e9')
+        self.assertEqual(readable_name('CON.jpg'), '_CON.jpg')
+        self.assertEqual(readable_name('   '), 'Scene')
+        for label in ('../Camera', 'CON', 'AUX', 'a\\b:c', 'a/b', 'a{b}', 'trail. '):
+            result = readable_name(label)
+            self.assertNotRegex(result, r'[<>:"/\\|?*{}]')
+            self.assertFalse(result.endswith(('.', ' ')))
+
+    def test_scene_folder_and_camera_names_are_readable_and_never_overwrite(self):
+        cameras = [{'id':'1','name':'CAM 01 - Orbit'}, {'id':'2','name':'cam 01 - orbit'},
+                   {'id':'3','name':'batch.json'}, {'id':'4','name':'batch.json.tmp'}]
+        with tempfile.TemporaryDirectory() as folder:
+            first = run_batch(Backend(),1,1,1,cameras,folder,scene_name='Product Demo')
+            marker = os.path.join(first,'keep.txt')
+            with open(marker,'w') as stream:
+                stream.write('previous render')
+            second = run_batch(Backend(),1,1,1,cameras,folder,scene_name='Product Demo')
+            self.assertEqual(os.path.basename(first),'Product Demo')
+            self.assertEqual(os.path.basename(second),'Product Demo_02')
+            self.assertTrue(os.path.isfile(marker))
+            with open(os.path.join(first,'batch.json')) as stream:
+                manifest=json.load(stream)
+            names=[os.path.basename(c['folder']) for c in manifest['cameras']]
+            self.assertEqual(names,['CAM 01 - Orbit','cam 01 - orbit_02','batch.json_02','batch.json.tmp_02'])
+            self.assertEqual(manifest['scene_name'],'Product Demo')
+
+    def test_sanitized_duplicate_output_names_get_short_suffixes(self):
+        names=unique_names([{'id':'1','name':'Color/Beauty'},{'id':'2','name':'Color:Beauty'},
+                            {'id':'3','name':'COLOR_BEAUTY'}], 'Output')
+        self.assertEqual(list(names.values()),['Color_Beauty','Color_Beauty_02','COLOR_BEAUTY_03'])
+
+    def test_concurrent_folder_reservations_are_unique(self):
+        from concurrent.futures import ThreadPoolExecutor
+        with tempfile.TemporaryDirectory() as folder:
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                paths=list(pool.map(lambda _:create_render_folder(folder,'Demo'),range(16)))
+            self.assertEqual(len(set(paths)),16)
+            self.assertTrue(all(os.path.isdir(path) for path in paths))
 
 
 if __name__ == '__main__':

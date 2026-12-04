@@ -37,8 +37,11 @@ print('801 scene inspection passed', flush=True)
 for fmt, suffix in [('PNG', 'png'), ('JPG', 'jpg')]:
     state = wait(HeadlessJob(EXE, SCENE, 'render', first=1, last=3, step=2,
         cameras=[c['id'] for c in info['cameras']], output=str(WORK/'renders'),
-        output_format=fmt, resolution=(32, 24)))
+        output_format=fmt, resolution=(32, 24), scene_name='Product Demo ' + fmt))
+    assert Path(state['batch_dir']).name.startswith('Product Demo '+fmt),state
     images = list(Path(state['batch_dir']).rglob('*.' + suffix))
+    assert all(not image.name.startswith('c_') for image in images),images
+    assert all(not image.parent.name.startswith('c_') for image in images),images
     assert len(images) == 8, (state, images)
     for image in images:
         data=image.read_bytes()

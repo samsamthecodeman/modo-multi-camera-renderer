@@ -1,11 +1,9 @@
 """Render planning and transactional execution; independent of the Modo runtime."""
-import hashlib
+import errno
 import json
 import os
 import re
-import uuid
-from smcr_compat import replace
-from datetime import datetime
+from smcr_compat import replace, text
 
 
 FORMAT_CHOICES = (('Use scene settings', ''), ('PNG', 'PNG'), ('JPG (JPEG)', 'JPG'))
@@ -22,10 +20,48 @@ def validate_render_options(output_format='', resolution=None):
     return {'output_format': output_format, 'resolution': resolution}
 
 
-def safe_name(name, identity):
-    name = re.sub(r'[^A-Za-z0-9_.-]+', '_', name).strip(' ._')[:64] or 'item'
-    # A prefix also makes Windows reserved names (CON, AUX, etc.) safe.
-    return 'c_' + name + '_' + hashlib.sha256(identity.encode('utf-8')).hexdigest()[:10]
+def readable_name(value, fallback='Scene'):
+    """A short Windows-safe component, preserving readable spaces and Unicode."""
+    value = re.sub(r'[<>:"/\\|?*{}\x00-\x1f]', '_', text(value)).strip(' .')[:64].rstrip(' .')
+    value = value or fallback
+    if re.match(r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)', value, re.I):
+        value = '_' + value
+    return value
+
+
+def unique_names(items, fallback='Camera', reserved=()):
+    used = set(name.lower() for name in reserved)
+    result = {}
+    for item in items:
+        base = readable_name(item['name'], fallback)
+        candidate = base
+        number = 2
+        while candidate.lower() in used:
+            candidate = base + '_{0:02d}'.format(number)
+            number += 1
+        used.add(candidate.lower())
+        result[item['id']] = candidate
+    return result
+
+
+def create_render_folder(parent, name):
+    if not os.path.isdir(parent):
+        try:
+            os.makedirs(parent)
+        except OSError as error:
+            if error.errno != errno.EEXIST or not os.path.isdir(parent):
+                raise
+    number = 1
+    while True:
+        label = name if number == 1 else name + '_{0:02d}'.format(number)
+        target = os.path.join(parent, label)
+        try:
+            os.mkdir(target)  # Atomic reservation, including concurrent render jobs.
+            return target
+        except OSError as error:
+            if error.errno != errno.EEXIST:
+                raise
+        number += 1
 
 
 def validate(first, last, step, cameras, directory):
@@ -47,14 +83,15 @@ def validate(first, last, step, cameras, directory):
     return os.path.abspath(directory)
 
 
-def run_batch(backend, first, last, step, cameras, directory, progress=None):
+def run_batch(backend, first, last, step, cameras, directory, progress=None, scene_name='Scene'):
     """Backend owns host-specific changes. Always attempt every restoration."""
     directory = validate(first, last, step, cameras, directory)
     backend.preflight(cameras)
     snapshot = backend.snapshot()
-    run_dir = os.path.join(directory, 'batch_' + datetime.now().strftime('%Y%m%d_%H%M%S') + '_' + uuid.uuid4().hex[:8])
-    os.makedirs(run_dir)  # Never reuse another batch's filenames.
-    manifest = {'first': first, 'last': last, 'step': step,
+    scene_name = readable_name(scene_name)
+    run_dir = create_render_folder(directory, scene_name)
+    camera_names = unique_names(cameras, reserved=('batch.json', 'batch.json.tmp'))
+    manifest = {'scene_name': scene_name, 'first': first, 'last': last, 'step': step,
                 'frames_per_camera': (last - first) // step + 1,
                 'state': 'running', 'cameras': [], 'restore_errors': [],
                 'render_options': getattr(backend, 'render_options', {})}
@@ -64,7 +101,7 @@ def run_batch(backend, first, last, step, cameras, directory, progress=None):
             progress({'event': 'batch_started', 'batch_dir': run_dir})
         backend.set_range(first, last, step)
         for camera in cameras:
-            target = os.path.join(run_dir, safe_name(camera['name'], camera['id']))
+            target = os.path.join(run_dir, camera_names[camera['id']])
             os.makedirs(target)
             record = dict(camera, folder=target, state='rendering')
             manifest['cameras'].append(record)

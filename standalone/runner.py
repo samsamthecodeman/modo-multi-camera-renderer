@@ -31,7 +31,7 @@ def command_quote(value):
 class HeadlessJob:
     def __init__(self, executable, scene, mode='inspect', *, first=1, last=1, step=1,
                  cameras=(), output='', saved_config=False, work_root=None,
-                 output_format='', resolution=None):
+                 output_format='', resolution=None, scene_name='Scene'):
         executable = Path(executable).resolve()
         if executable.name.lower() != 'modo_cl.exe' or not executable.is_file():
             raise ValueError('Choose your installed modo_cl.exe, not modo.exe.')
@@ -54,7 +54,7 @@ class HeadlessJob:
         self.latest = {'state': 'running', 'phase': 'Starting Modo', 'completed': 0}
         self._cancel_manifest_done = False
         job = {'mode': mode, 'scene': str(scene), 'first': first, 'last': last, 'step': step,
-               'cameras': list(cameras), 'output': output,
+               'cameras': list(cameras), 'output': output, 'scene_name': scene_name,
                'output_format': output_format, 'resolution': resolution, 'status': str(self.status_path),
                'plugin_dir': str(ROOT / 'MultiCameraRender/scripts/lxserv')}
         job_path = self.directory / 'job.json'

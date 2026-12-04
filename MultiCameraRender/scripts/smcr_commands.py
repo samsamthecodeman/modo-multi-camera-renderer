@@ -31,7 +31,7 @@ except ImportError:
 _scripts = os.path.dirname(os.path.abspath(__file__))
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
-from smcr_core import run_batch, safe_name, validate, validate_render_options
+from smcr_core import run_batch, readable_name, validate, validate_render_options
 from smcr_compat import text
 if sys.version_info[0] < 3:
     import smcr_legacy_email as smcr_email
@@ -80,6 +80,8 @@ def initialize():
     render = modo.Scene().renderItem
     define('width', 'integer', 'Width (pixels)', int(render.channel('resX').get()))
     define('height', 'integer', 'Height (pixels)', int(render.channel('resY').get()))
+    scene_file = modo.Scene().Filename() or 'Untitled'
+    define('sceneName', 'string', 'Scene Name', os.path.splitext(os.path.basename(scene_file))[0])
     define('directory', 'string', 'Output Folder', os.path.expanduser('~/Desktop/Modo Renders').replace('\\', '/'))
 
 
@@ -205,14 +207,14 @@ class Browse(Action):
 class Summary(Action):
     def execute(self):
         first, last, step, selected, folder = settings()
-        folder = validate(first, last, step, selected, folder)
+        folder = os.path.join(validate(first, last, step, selected, folder), readable_name(value('sceneName')))
         options = render_options()
         ModoBackend(**options).preflight(selected)
         format_text = options['output_format'] or 'Use scene formats (unset outputs use PNG)'
         resolution_text = ('{0} x {1} pixels at 100%'.format(*options['resolution'])
                            if options['resolution'] else 'Use scene resolution')
         count = (last - first) // step + 1
-        modo.dialogs.alert('Review Batch', '{0} cameras x {1} frames = {2} camera frames\nRange: {3} to {4}, step {5}\n\n{6}\n\nOutput: {7}\nA new batch folder will be created.\nRender settings: {8}'.format(
+        modo.dialogs.alert('Review Batch', '{0} cameras x {1} frames = {2} camera frames\nRange: {3} to {4}, step {5}\n\n{6}\n\nOutput: {7}\nAn existing folder gets a numeric suffix, such as _02.\nRender settings: {8}'.format(
             len(selected), count, len(selected) * count, first, last, step,
             '\n'.join(c['name'] for c in selected), folder, format_text + '\nResolution: ' + resolution_text))
 
@@ -238,7 +240,7 @@ class Render(Action):
 
         _busy = True
         try:
-            folder = run_batch(ModoBackend(**render_options()), *args, progress=progress)
+            folder = run_batch(ModoBackend(**render_options()), *args, progress=progress, scene_name=text(value('sceneName')))
             result.update(state='complete', batch_dir=folder, completed=total)
         except Exception as error:
             result['error'] = str(error)

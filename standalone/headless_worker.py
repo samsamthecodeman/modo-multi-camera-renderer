@@ -80,7 +80,8 @@ def run(job_path):
             report(batch_dir=event['batch_dir'])
 
         output = core.run_batch(Backend(output_format=job.get('output_format', ''),
-                                        resolution=job.get('resolution')), first, last, step, selected, job['output'], progress=progress)
+                                        resolution=job.get('resolution')), first, last, step, selected, job['output'], progress=progress,
+                                scene_name=job.get('scene_name', os.path.splitext(os.path.basename(job['scene']))[0]))
         report(state='complete', phase='Render complete', batch_dir=output, total=total)
     except BaseException as error:
         if 'compat' not in locals():

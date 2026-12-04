@@ -34,6 +34,8 @@ try:
     commands.value('height', 24)
     options = commands.render_options()
     assert options == {'output_format': 'JPG', 'resolution': (32, 24)}, options
+    commands.value('sceneName', 'Product Demo')
+    assert commands.value('sceneName') == 'Product Demo'
     result['native_controls_mapped'] = True
     render = modo.Scene().renderItem
     render.channel('resX').set(16)

@@ -20,8 +20,8 @@ class App(tk.Tk):
     def __init__(self, check_updates=False):
         super().__init__()
         self.title('Multi-Camera Render')
-        self.geometry('650x940')
-        self.minsize(560, 810)
+        self.geometry('650x970')
+        self.minsize(560, 840)
         self.configure(bg='#303030')
         style = ttk.Style(self)
         style.theme_use('clam')
@@ -47,6 +47,8 @@ class App(tk.Tk):
             saved = {}
         self.executable = tk.StringVar(value=saved.get('executable') or discover_modo())
         self.scene = tk.StringVar()
+        self.render_name = tk.StringVar()
+        self._suggested_render_name = ''
         self.output = tk.StringVar(value=saved.get('output', str(Path.home() / 'Desktop/Modo Renders')))
         self.saved_config = tk.BooleanVar(value=saved.get('saved_config', False))
         self.image_format = tk.StringVar(value=saved.get('image_format', 'Use scene settings'))
@@ -161,6 +163,11 @@ class App(tk.Tk):
         out.pack(fill='x', pady=12)
         out.columnconfigure(1, weight=1)
         self._path_row(out, 'Output', self.output, self.browse_output, 0)
+        ttk.Label(out, text='Scene Name').grid(row=1, column=0, sticky='w', padx=(0, 10), pady=5)
+        name_field = ttk.Entry(out, textvariable=self.render_name)
+        name_field.grid(row=1, column=1, sticky='ew', pady=5)
+        self.controls.append(name_field)
+        ttk.Label(out, text='Folder name', foreground='#ababab').grid(row=1, column=2, padx=(8, 0))
         mail = ttk.Frame(outer)
         mail.pack(fill='x', pady=(0, 10))
         self._button(mail, 'Email Settings...', lambda: show_email_settings(self)).pack(side='right')
@@ -273,7 +280,7 @@ class App(tk.Tk):
             messagebox.showerror('Render Settings', str(error))
             return
         cameras = [c['id'] for c, checked in self.camera_vars if checked.get()]
-        self._start('render', first=first, last=last, step=step, cameras=cameras, output=self.output.get(), **options)
+        self._start('render', first=first, last=last, step=step, cameras=cameras, output=self.output.get(), scene_name=self.render_name.get(), **options)
 
     def poll_job(self):
         status = self.job.poll()
@@ -303,6 +310,10 @@ class App(tk.Tk):
         self._busy(False)
         if status['state'] == 'complete' and 'scene_info' in status:
             self.info = status['scene_info']
+            suggested = Path(self.info['scene']).stem
+            if not self.render_name.get().strip() or self.render_name.get() == self._suggested_render_name:
+                self.render_name.set(suggested)
+            self._suggested_render_name = suggested
             if not self.override_resolution.get():
                 self.width.set(str(self.info.get('width', 1920)))
                 self.height.set(str(self.info.get('height', 1080)))

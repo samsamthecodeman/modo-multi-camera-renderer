@@ -1,12 +1,12 @@
 # Multi-Camera Render for Modo
 
-**Standalone desktop app:** open `dist/Multi-Camera Render.exe` to choose a saved scene, cameras, and frame range, then render through `modo_cl.exe` without opening Modo's main GUI. See [HEADLESS.md](HEADLESS.md) for setup, memory behavior, and compatibility. Version 1.6.0 includes the desktop app, native Modo kit, and optional completion/error email notifications for both.
+**Standalone desktop app:** open `dist/Multi-Camera Render.exe` to choose a saved scene, cameras, and frame range, then render through `modo_cl.exe` without opening Modo's main GUI. See [HEADLESS.md](HEADLESS.md) for setup, memory behavior, and compatibility. Version 1.7.0 includes the desktop app, native Modo kit, and optional completion/error email notifications for both.
 
 Native Modo kit for rendering one frame range through a checklist of cameras. Uses Modo's own Forms system: native numeric fields, camera checkboxes, dividers, buttons, and a resizable palette that follows your Modo theme. No Qt stylesheet, external Python, or pip dependencies.
 
 **Download:** [Latest release](https://github.com/samsamthecodeman/modo-multi-camera-renderer/releases/latest)
 
-Version 1.6.0 includes the desktop app, the native Modo kit, and optional email notifications for completion and errors.
+Version 1.7.0 includes the desktop app, the native Modo kit, and optional email notifications for completion and errors.
 
 ## Contents
 
@@ -96,22 +96,25 @@ The scene can stay marked as modified, because the kit changes settings temporar
 
 ## Output structure
 
-Each run creates a new directory:
+Enter **Scene Name** under Output to name the render folder. It starts from the scene filename; editing it only changes render output naming, not your saved scene.
 
 ```
 Output Folder/
-  batch_YYYYMMDD_HHMMSS_uniqueID/
+  Product Demo/
     batch.json
-    c_Camera_A_uniqueID/
-      c_Final_Color_Output_uniqueID.0001.png
-      c_Final_Color_Output_uniqueID.0002.png
-    c_Camera_B_uniqueID/
+    CAM 01 - Orbit/
+      Final Color Output.0001.jpg
+      Final Color Output.0002.jpg
+    CAM 02 - Dolly/
       ...
 ```
 
-- The unique IDs prevent name collisions when cameras or outputs have the same name.
-- The kit enforces frame numbering during the batch. This includes separate stereo-eye names.
-- `batch.json` records the completed cameras, the stopped camera, and any restoration errors.
+- Repeated runs use `Product Demo_02`, `Product Demo_03`, and so on. Existing files are never overwritten.
+- Camera folders and render-output filenames keep readable names without generated prefixes or hashes.
+- Duplicate or case-insensitive matching camera/output names receive `_02`, `_03`, etc.
+- Characters Windows cannot use in a name are replaced with underscores; reserved device names are prefixed with an underscore. Blank Scene Name uses `Scene`.
+- Frame numbering and stereo-eye suffixes are retained.
+- `batch.json` records the chosen name, completed cameras, stopped camera, and restoration errors.
 
 ## Email notifications
 

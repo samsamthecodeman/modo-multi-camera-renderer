@@ -6,7 +6,7 @@ try:
 except ImportError:
     import smcr_legacy_host as modo
 from smcr_compat import text
-from smcr_core import safe_name, validate_render_options
+from smcr_core import unique_names, validate_render_options
 
 
 def quote(value):
@@ -72,8 +72,9 @@ class ModoBackend(object):
             if self.has_multiplier:
                 self.render.channel('playMult').set('m100')
         lx.eval('render.camera ' + quote(identity))
+        names = unique_names([{'id': output.id, 'name': output.name} for output in self.outputs], 'Output')
         for output in self.outputs:
-            stem = safe_name(output.name, output.id)
+            stem = names[output.id]
             output.channel('filename').set(os.path.join(directory, stem).replace('\\', '/'))
             if self.render_options['output_format']:
                 output.channel('format').set(self.render_options['output_format'])

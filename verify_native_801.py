@@ -27,6 +27,8 @@ try:
     import smcr_legacy_ui
     content = smcr_legacy_ui.open_panel(show=False)
     assert b'Check for Updates' in content
+    assert b'user.value smcr.sceneName ?' in content
+    assert b'New batch folder / camera / render outputs' not in content
     result['native_form_config_imported'] = True
     choose = commands.Choose()
     choose.arguments = ['all']
