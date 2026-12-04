@@ -22,7 +22,7 @@ PyInstaller.__main__.run([
     '--add-data', str(root / 'MultiCameraRender/scripts/lxserv/smcr_plugin.py') + ';MultiCameraRender/scripts/lxserv',
     str(root / 'standalone/app.pyw'),
 ])
-with ZipFile(root / 'dist/Multi-Camera Render-Desktop-1.7.1.zip', 'w', ZIP_DEFLATED) as archive:
+with ZipFile(root / 'dist/Multi-Camera Render-Desktop-1.7.2.zip', 'w', ZIP_DEFLATED) as archive:
     archive.write(root / 'dist/Multi-Camera Render.exe', 'Multi-Camera Render.exe')
     archive.write(root / 'HEADLESS.md', 'START HERE.md')
 print('Created desktop EXE and portable ZIP.')
