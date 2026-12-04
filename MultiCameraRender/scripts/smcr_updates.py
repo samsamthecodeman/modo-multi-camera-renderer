@@ -9,7 +9,7 @@ import threading
 import urllib.error
 import urllib.request
 
-VERSION = '1.5.0'
+VERSION = '1.5.1'
 REPOSITORY = 'https://github.com/samsamthecodeman/modo-multi-camera-renderer'
 API_URL = 'https://api.github.com/repos/samsamthecodeman/modo-multi-camera-renderer/releases/latest'
 
