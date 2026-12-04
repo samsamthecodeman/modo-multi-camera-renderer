@@ -6,7 +6,10 @@ import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from runner import HeadlessJob, discover_modo
+from runner import HeadlessJob, discover_modo, ROOT
+import sys
+sys.path.insert(0, str(ROOT / 'MultiCameraRender/scripts'))
+from smcr_core import FORMAT_CHOICES, validate_render_options
 from checkbox_style import install_checkbox_style
 from email_settings import show_email_settings, smcr_email
 
@@ -15,8 +18,8 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title('Multi-Camera Render')
-        self.geometry('650x820')
-        self.minsize(560, 680)
+        self.geometry('650x940')
+        self.minsize(560, 810)
         self.configure(bg='#303030')
         style = ttk.Style(self)
         style.theme_use('clam')
@@ -44,6 +47,10 @@ class App(tk.Tk):
         self.scene = tk.StringVar()
         self.output = tk.StringVar(value=saved.get('output', str(Path.home() / 'Desktop/Modo Renders')))
         self.saved_config = tk.BooleanVar(value=saved.get('saved_config', False))
+        self.image_format = tk.StringVar(value=saved.get('image_format', 'Use scene settings'))
+        self.override_resolution = tk.BooleanVar(value=saved.get('override_resolution', False))
+        self.width = tk.StringVar(value=str(saved.get('width', 1920)))
+        self.height = tk.StringVar(value=str(saved.get('height', 1080)))
         self.first = tk.StringVar(value='1')
         self.last = tk.StringVar(value='150')
         self.step = tk.StringVar(value='1')
@@ -123,6 +130,27 @@ class App(tk.Tk):
         self.canvas.bind('<Configure>', lambda e: self.canvas.itemconfigure(window, width=e.width))
         self.canvas.configure(yscrollcommand=scroll.set)
         self.canvas.bind('<MouseWheel>', lambda e: self.canvas.yview_scroll(-int(e.delta / 120), 'units'))
+        settings = ttk.LabelFrame(outer, text='Render Settings (this batch)', padding=10)
+        settings.pack(fill='x', pady=(12, 0))
+        ttk.Label(settings, text='Image format').grid(row=0, column=0, sticky='w')
+        self.format_control = ttk.Combobox(settings, textvariable=self.image_format,
+            values=[label for label, code in FORMAT_CHOICES], state='readonly', width=22)
+        self.format_control.grid(row=0, column=1, columnspan=3, sticky='w', padx=8)
+        toggle = ttk.Checkbutton(settings, text='Override resolution', variable=self.override_resolution,
+                                 command=self.update_resolution_controls)
+        toggle.grid(row=1, column=0, sticky='w', pady=8)
+        self.dimension_controls = []
+        for column, (label, variable) in enumerate((('Width', self.width), ('Height', self.height))):
+            group = ttk.Frame(settings)
+            group.grid(row=1, column=column + 1, padx=8)
+            ttk.Label(group, text=label).pack(side='left', padx=(0, 6))
+            field = ttk.Spinbox(group, from_=1, to=32768, width=7, textvariable=variable)
+            field.pack(side='left')
+            self.dimension_controls.append(field)
+        ttk.Label(settings, text='Pixels at 100%. JPG: 8-bit, no transparency.', foreground='#ababab').grid(
+            row=2, column=0, columnspan=4, sticky='w')
+        self.controls.extend([self.format_control, toggle] + self.dimension_controls)
+        self.update_resolution_controls()
         out = ttk.Frame(outer)
         out.pack(fill='x', pady=12)
         out.columnconfigure(1, weight=1)
@@ -170,12 +198,19 @@ class App(tk.Tk):
     def update_summary(self):
         self.summary.set('{0} / {1} selected'.format(sum(v.get() for c, v in self.camera_vars), len(self.camera_vars)))
 
+    def update_resolution_controls(self):
+        active = self.job is not None
+        self.format_control.configure(state='disabled' if active else 'readonly')
+        for field in self.dimension_controls:
+            field.configure(state='normal' if self.override_resolution.get() and not active else 'disabled')
+
     def _busy(self, active):
         for widget in self.controls:
             widget.configure(state='disabled' if active else 'normal')
         for widget in self.camera_frame.winfo_children():
             widget.configure(state='disabled' if active else 'normal')
         self.stop_button.configure(state='normal' if active else 'disabled')
+        self.update_resolution_controls()
 
     def _start(self, mode, **options):
         try:
@@ -199,7 +234,9 @@ class App(tk.Tk):
             try:
                 self.preferences.parent.mkdir(parents=True, exist_ok=True)
                 self.preferences.write_text(json.dumps({'executable': self.executable.get(),
-                    'output': self.output.get(), 'saved_config': self.saved_config.get()}), encoding='utf-8')
+                    'output': self.output.get(), 'saved_config': self.saved_config.get(),
+                    'image_format': self.image_format.get(), 'override_resolution': self.override_resolution.get(),
+                    'width': self.width.get(), 'height': self.height.get()}), encoding='utf-8')
             except OSError:
                 pass
             self.after(250, self.poll_job)
@@ -219,8 +256,14 @@ class App(tk.Tk):
         except ValueError:
             messagebox.showerror('Frame Range', 'Enter whole numbers for First, Last, and Step.')
             return
+        try:
+            resolution = (int(self.width.get()), int(self.height.get())) if self.override_resolution.get() else None
+            options = validate_render_options(dict(FORMAT_CHOICES).get(self.image_format.get(), 'invalid'), resolution)
+        except ValueError as error:
+            messagebox.showerror('Render Settings', str(error))
+            return
         cameras = [c['id'] for c, checked in self.camera_vars if checked.get()]
-        self._start('render', first=first, last=last, step=step, cameras=cameras, output=self.output.get())
+        self._start('render', first=first, last=last, step=step, cameras=cameras, output=self.output.get(), **options)
 
     def poll_job(self):
         status = self.job.poll()
@@ -250,6 +293,9 @@ class App(tk.Tk):
         self._busy(False)
         if status['state'] == 'complete' and 'scene_info' in status:
             self.info = status['scene_info']
+            if not self.override_resolution.get():
+                self.width.set(str(self.info.get('width', 1920)))
+                self.height.set(str(self.info.get('height', 1080)))
             for variable, key in ((self.first, 'first'), (self.last, 'last'), (self.step, 'step')):
                 variable.set(str(self.info[key]))
             for widget in self.camera_frame.winfo_children():

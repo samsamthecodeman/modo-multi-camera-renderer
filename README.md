@@ -1,12 +1,12 @@
 # Multi-Camera Render for Modo
 
-**Standalone desktop app:** open `dist/Multi-Camera Render.exe` to choose a saved scene, cameras, and frame range, then render through `modo_cl.exe` without opening Modo's main GUI. See [HEADLESS.md](HEADLESS.md) for setup, memory behavior, and compatibility. Version 1.3.1 includes the desktop app, native Modo kit, and optional completion/error email notifications for both.
+**Standalone desktop app:** open `dist/Multi-Camera Render.exe` to choose a saved scene, cameras, and frame range, then render through `modo_cl.exe` without opening Modo's main GUI. See [HEADLESS.md](HEADLESS.md) for setup, memory behavior, and compatibility. Version 1.4.0 includes the desktop app, native Modo kit, and optional completion/error email notifications for both.
 
 Native Modo kit for rendering one frame range through a checklist of cameras. Uses Modo's own Forms system: native numeric fields, camera checkboxes, dividers, buttons, and a resizable palette that follows your Modo theme. No Qt stylesheet, external Python, or pip dependencies.
 
 **Download:** [Latest release](https://github.com/samsamthecodeman/modo-multi-camera-renderer/releases/latest)
 
-Version 1.3.1 includes the desktop app, the native Modo kit, and optional email notifications for completion and errors.
+Version 1.4.0 includes the desktop app, the native Modo kit, and optional email notifications for completion and errors.
 
 ## Contents
 
@@ -38,7 +38,7 @@ The desktop app includes its own modern Python. The render worker still runs in 
 
 ### Option A: Install the .lpk file (recommended)
 
-1. Download `MultiCameraRender-1.3.1.lpk`.
+1. Download `MultiCameraRender-1.4.0.lpk`.
 2. Drag the file onto the Modo window.
 3. Restart Modo when Modo asks you to.
 
@@ -220,4 +220,9 @@ After you update the kit, restart Modo. Modo then reloads the Python commands.
 
 **1.3.0:** Email Settings now has a Message Text page. Customize subjects and bodies independently for completion, error, and test emails, insert render placeholders, preview sample messages, and reset individual messages to defaults. The same templates apply to the standalone app and native Modo panel.
 
-**1.3.1:** Adds a Multi-Camera Render menu after Help in Modo’s main menu bar, with Open Renderer, Email Settings, and Email Status. Install the updated kit and restart Modo to load it.
+**1.4.0:** Adds a Multi-Camera Render menu after Help in Modo’s main menu bar, with Open Renderer, Email Settings, and Email Status. Install the updated kit and restart Modo to load it.
+
+
+### Batch render settings
+
+Both interfaces now have Render Settings: keep scene formats or choose PNG/JPG for all enabled outputs. Check Override Resolution to enter width and height in pixels at 100%. JPG is 8-bit without transparency. Native batch overrides are restored after success or failure; headless jobs never save the source scene.

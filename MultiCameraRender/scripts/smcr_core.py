@@ -7,6 +7,20 @@ import uuid
 from datetime import datetime
 
 
+FORMAT_CHOICES = (('Use scene settings', ''), ('PNG', 'PNG'), ('JPG (JPEG)', 'JPG'))
+
+
+def validate_render_options(output_format='', resolution=None):
+    if output_format not in [code for label, code in FORMAT_CHOICES]:
+        raise ValueError('Choose Use scene settings, PNG, or JPG.')
+    if resolution is not None:
+        if (not isinstance(resolution, (tuple, list)) or len(resolution) != 2
+                or any(type(v) is not int or v < 1 or v > 32768 for v in resolution)):
+            raise ValueError('Width and height must be whole numbers from 1 to 32768 pixels.')
+        resolution = tuple(resolution)
+    return {'output_format': output_format, 'resolution': resolution}
+
+
 def safe_name(name, identity):
     name = re.sub(r'[^A-Za-z0-9_.-]+', '_', name).strip(' ._')[:64] or 'item'
     # A prefix also makes Windows reserved names (CON, AUX, etc.) safe.
@@ -41,7 +55,8 @@ def run_batch(backend, first, last, step, cameras, directory, progress=None):
     os.makedirs(run_dir)  # Never reuse another batch's filenames.
     manifest = {'first': first, 'last': last, 'step': step,
                 'frames_per_camera': (last - first) // step + 1,
-                'state': 'running', 'cameras': [], 'restore_errors': []}
+                'state': 'running', 'cameras': [], 'restore_errors': [],
+                'render_options': getattr(backend, 'render_options', {})}
     failure = None
     try:
         if progress:

@@ -14,7 +14,7 @@ import modo.dialogs
 _scripts = os.path.dirname(os.path.abspath(__file__))
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
-from smcr_core import run_batch, safe_name, validate
+from smcr_core import run_batch, safe_name, validate, validate_render_options
 import smcr_email
 
 _busy = False
@@ -48,6 +48,13 @@ def initialize():
     define('first', 'integer', 'First Frame', 1)
     define('last', 'integer', 'Last Frame', 150)
     define('step', 'integer', 'Frame Step', 1)
+    define('imageFormat', 'integer', 'Image Format', 0)
+    lx.eval('user.def smcr.imageFormat list {scene;png;jpg}')
+    lx.eval('user.def smcr.imageFormat listnames {Use scene settings;PNG;JPG (JPEG)}')
+    define('overrideResolution', 'boolean', 'Override Resolution', 0)
+    render = modo.Scene().renderItem
+    define('width', 'integer', 'Width (pixels)', int(render.channel('resX').get()))
+    define('height', 'integer', 'Height (pixels)', int(render.channel('resY').get()))
     define('directory', 'string', 'Output Folder', os.path.expanduser('~/Desktop/Modo Renders').replace('\\', '/'))
 
 
@@ -76,6 +83,14 @@ def settings():
     initialize()
     selected = [dict(id=c['id'], name=c['name']) for c in cameras() if value(c['key'])]
     return int(value('first')), int(value('last')), int(value('step')), selected, str(value('directory'))
+
+
+def render_options():
+    initialize()
+    selected = str(value('imageFormat'))
+    formats = {'scene': '', 'png': 'PNG', 'jpg': 'JPG', '0': '', '1': 'PNG', '2': 'JPG'}
+    resolution = (int(value('width')), int(value('height'))) if value('overrideResolution') else None
+    return validate_render_options(formats.get(selected, selected), resolution)
 
 
 from smcr_backend import ModoBackend
@@ -151,11 +166,15 @@ class Summary(Action):
     def execute(self):
         first, last, step, selected, folder = settings()
         folder = validate(first, last, step, selected, folder)
-        ModoBackend().preflight(selected)
+        options = render_options()
+        ModoBackend(**options).preflight(selected)
+        format_text = options['output_format'] or 'Use scene formats (unset outputs use PNG)'
+        resolution_text = ('{0} x {1} pixels at 100%'.format(*options['resolution'])
+                           if options['resolution'] else 'Use scene resolution')
         count = (last - first) // step + 1
-        modo.dialogs.alert('Review Batch', '{0} cameras x {1} frames = {2} camera frames\nRange: {3} to {4}, step {5}\n\n{6}\n\nOutput: {7}\nA new batch folder will be created.\nEnabled render outputs retain their formats; unset formats use PNG.'.format(
+        modo.dialogs.alert('Review Batch', '{0} cameras x {1} frames = {2} camera frames\nRange: {3} to {4}, step {5}\n\n{6}\n\nOutput: {7}\nA new batch folder will be created.\nRender settings: {8}'.format(
             len(selected), count, len(selected) * count, first, last, step,
-            '\n'.join(c['name'] for c in selected), folder))
+            '\n'.join(c['name'] for c in selected), folder, format_text + '\nResolution: ' + resolution_text))
 
 
 class Render(Action):
@@ -179,7 +198,7 @@ class Render(Action):
 
         _busy = True
         try:
-            folder = run_batch(ModoBackend(), *args, progress=progress)
+            folder = run_batch(ModoBackend(**render_options()), *args, progress=progress)
             result.update(state='complete', batch_dir=folder, completed=total)
         except Exception as error:
             result['error'] = str(error)

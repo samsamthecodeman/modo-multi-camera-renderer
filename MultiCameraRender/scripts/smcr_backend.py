@@ -2,7 +2,7 @@
 import os
 import lx
 import modo
-from smcr_core import safe_name
+from smcr_core import safe_name, validate_render_options
 
 
 def quote(value):
@@ -13,7 +13,8 @@ def quote(value):
 
 
 class ModoBackend:
-    def __init__(self):
+    def __init__(self, output_format='', resolution=None):
+        self.render_options = validate_render_options(output_format, resolution)
         self.scene = modo.Scene()
         self.render = self.scene.renderItem
         self.outputs = [o for o in self.scene.items('renderOutput')
@@ -21,6 +22,8 @@ class ModoBackend:
 
     def channels(self):
         channels = [self.render.channel(name) for name in ('first', 'last', 'step', 'cameraIndex', 'outPat')]
+        if self.render_options['resolution'] is not None:
+            channels.extend(self.render.channel(name) for name in ('resX', 'resY', 'playMult'))
         for output in self.outputs:
             channels.extend([output.channel('filename'), output.channel('format')])
         return channels
@@ -33,7 +36,7 @@ class ModoBackend:
             raise ValueError('A chosen camera no longer exists. Refresh Cameras and try again.')
         for channel in self.channels():
             if channel.isAnimated:
-                raise ValueError('Remove animation from the render range, render camera, and output path/format controls before batching.')
+                raise ValueError('Remove animation from settings overridden by this batch before rendering.')
             # Driven channels cannot reliably be overridden for every frame.
             if channel.revCount:
                 raise ValueError('A render setting is driven by a channel link. Disconnect it before batching.')
@@ -51,11 +54,18 @@ class ModoBackend:
 
     def render_camera(self, identity, directory):
         # Use the command rather than scene.renderCamera's version-specific setter.
+        if self.render_options['resolution'] is not None:
+            width, height = self.render_options['resolution']
+            self.render.channel('resX').set(width)
+            self.render.channel('resY').set(height)
+            self.render.channel('playMult').set('m100')
         lx.eval('render.camera ' + quote(identity))
         for output in self.outputs:
             stem = safe_name(output.name, output.id)
             output.channel('filename').set(os.path.join(directory, stem).replace('\\', '/'))
-            if not output.channel('format').get():
+            if self.render_options['output_format']:
+                output.channel('format').set(self.render_options['output_format'])
+            elif not output.channel('format').get():
                 output.channel('format').set('PNG')
         lx.out('Multi-Camera Render: ' + identity + ' -> ' + directory)
         lx.eval('!render.animation {*}')

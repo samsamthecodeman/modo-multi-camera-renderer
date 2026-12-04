@@ -270,3 +270,8 @@ For password-based authentication, use a **Google app password**, not your norma
 Version 1.2.2 adds **Check Connection**. This tests the server greeting and TLS only: it does not authenticate, validate credentials, or send email. A successful connection check followed by a failure at **Signing in** points to credentials or account policy. An error at **Connecting**, **SMTP greeting**, or **STARTTLS negotiation** instead identifies a connection/protocol problem. Each error includes the host, port, and security mode.
 
 The application now keeps the first authentication rejection instead of retrying the same credentials with another advertised method and potentially replacing that error with a disconnect. Cleanup errors after the server has already accepted a message do not mark that message as failed.
+
+
+### Batch render settings
+
+Both interfaces now have Render Settings: keep scene formats or choose PNG/JPG for all enabled outputs. Check Override Resolution to enter width and height in pixels at 100%. JPG is 8-bit without transparency. Native batch overrides are restored after success or failure; headless jobs never save the source scene.

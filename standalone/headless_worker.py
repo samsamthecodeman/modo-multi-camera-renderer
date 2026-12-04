@@ -52,7 +52,8 @@ def run(job_path):
         render = scene.renderItem
         info = {'cameras': entries, 'first': int(render.channel('first').get()),
                 'last': int(render.channel('last').get()), 'step': int(render.channel('step').get()),
-                'headless': headless, 'scene': job['scene']}
+                'headless': headless, 'scene': job['scene'],
+                'width': int(render.channel('resX').get()), 'height': int(render.channel('resY').get())}
         if job['mode'] == 'inspect':
             report(state='complete', phase='Scene ready', scene_info=info)
             return
@@ -75,7 +76,8 @@ def run(job_path):
         def progress(event):
             report(batch_dir=event['batch_dir'])
 
-        output = core.run_batch(Backend(), first, last, step, selected, job['output'], progress=progress)
+        output = core.run_batch(Backend(output_format=job.get('output_format', ''),
+                                        resolution=job.get('resolution')), first, last, step, selected, job['output'], progress=progress)
         report(state='complete', phase='Render complete', batch_dir=output, total=total)
     except BaseException as error:
         report(state='failed', phase='Failed', error=str(error), traceback=traceback.format_exc())

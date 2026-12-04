@@ -30,7 +30,8 @@ def command_quote(value):
 
 class HeadlessJob:
     def __init__(self, executable, scene, mode='inspect', *, first=1, last=1, step=1,
-                 cameras=(), output='', saved_config=False, work_root=None):
+                 cameras=(), output='', saved_config=False, work_root=None,
+                 output_format='', resolution=None):
         executable = Path(executable).resolve()
         if executable.name.lower() != 'modo_cl.exe' or not executable.is_file():
             raise ValueError('Choose your installed modo_cl.exe, not modo.exe.')
@@ -42,7 +43,8 @@ class HeadlessJob:
         command_quote(scene)
         if mode == 'render':
             sys.path.insert(0, str(ROOT / 'MultiCameraRender/scripts'))
-            from smcr_core import validate
+            from smcr_core import validate, validate_render_options
+            validate_render_options(output_format, resolution)
             validate(first, last, step, [{'id': c} for c in cameras], output)
         self.directory = Path(tempfile.mkdtemp(prefix='smcr_', dir=work_root))
         self.status_path = self.directory / 'status.json'
@@ -52,7 +54,8 @@ class HeadlessJob:
         self.latest = {'state': 'running', 'phase': 'Starting Modo', 'completed': 0}
         self._cancel_manifest_done = False
         job = {'mode': mode, 'scene': str(scene), 'first': first, 'last': last, 'step': step,
-               'cameras': list(cameras), 'output': output, 'status': str(self.status_path),
+               'cameras': list(cameras), 'output': output,
+               'output_format': output_format, 'resolution': resolution, 'status': str(self.status_path),
                'plugin_dir': str(ROOT / 'MultiCameraRender/scripts/lxserv')}
         job_path = self.directory / 'job.json'
         job_path.write_text(json.dumps(job), encoding='utf-8')
