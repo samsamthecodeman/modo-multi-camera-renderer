@@ -193,7 +193,7 @@ Other configuration behavior:
 | Item | Status |
 | ---- | ------ |
 | Modo 17.1v1 on Windows | Tested |
-| Modo 801 SP5 on Windows (64-bit) | Command-line rendering, native actions and palette configuration tested; visual GUI check blocked by local licensing dialog |
+| Modo 801 SP5 on Windows (64-bit) | Command-line rendering, native actions, palette opening and refresh tested |
 | Other Modo releases | Not verified |
 | Modo built-in renderer | Supported |
 | Third-party render engines | Not implemented |
@@ -288,4 +288,4 @@ Use the same 1.6.0 LPK or standalone app. In the desktop app, Browse to `C:\Prog
 
 For the native tool, install the LPK in 801 and restart it, then choose Multi-Camera Render > Open Renderer. The legacy command entry is `@smcr.legacy open`; `smcr.open` remains the modern-host command. Camera checkboxes are rebuilt when opening or refreshing the 801 palette. Format/resolution overrides, completion/error email templates and opt-in updates are available. Native email uses the encrypted remembered password and the bundled Windows helper, so install the complete kit.
 
-Verified with 801 SP5: two cameras, stepped frame ranges, PNG/JPG output and resolution overrides, source scene unchanged, restoration after success and injected failure, kit discovery, script alias, native action controls and palette configuration import. The installed 801 GUI stops at a licensing dialog, so final visual palette interaction remains unverified until licensing is resolved. The port does not change licensing settings. Other 801 service packs and 32-bit Modo are untested.
+Verified with 801 SP5: two cameras, stepped frame ranges, PNG/JPG output and resolution overrides, source scene unchanged, restoration after success and injected failure, kit discovery, script alias, native action controls and palette configuration import. Version 1.6.1 fixes palette opening with the 801-supported layout.createOrClose command. A disposable 801 GUI process successfully opened and refreshed the palette. The port does not change licensing settings. Other 801 service packs and 32-bit Modo are untested.

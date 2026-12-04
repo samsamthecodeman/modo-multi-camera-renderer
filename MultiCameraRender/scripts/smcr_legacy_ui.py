@@ -51,10 +51,12 @@ def open_panel(show=True):
         os.unlink(path)
     if _window:
         try:
-            lx.eval('!layout.window ' + _window + ' open:false')
+            lx.eval('!layout.createOrClose cookie:' + commands.quote(_window) + ' open:false')
         except RuntimeError:
             pass
     _window = identity + '.window'
     if show:
-        lx.eval('!layout.window ' + _window + ' open:true')
+        lx.eval('!layout.createOrClose cookie:' + commands.quote(_window) +
+                ' layout:' + commands.quote(identity + '.layout') +
+                ' open:true title:{Multi-Camera Render} width:420 height:820 persistent:false style:palette')
     return content
