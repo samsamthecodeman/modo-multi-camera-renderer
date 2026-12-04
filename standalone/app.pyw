@@ -11,11 +11,13 @@ import sys
 sys.path.insert(0, str(ROOT / 'MultiCameraRender/scripts'))
 from smcr_core import FORMAT_CHOICES, validate_render_options
 from checkbox_style import install_checkbox_style
+from update_settings import show_updates, check_on_startup
+import smcr_updates
 from email_settings import show_email_settings, smcr_email
 
 
 class App(tk.Tk):
-    def __init__(self):
+    def __init__(self, check_updates=False):
         super().__init__()
         self.title('Multi-Camera Render')
         self.geometry('650x940')
@@ -78,6 +80,8 @@ class App(tk.Tk):
         self._build()
         self.protocol('WM_DELETE_WINDOW', self.close_app)
         self.after(250, self.poll_email)
+        if check_updates:
+            self.after(500, lambda: check_on_startup(self))
 
     def _button(self, parent, text, command, **options):
         widget = ttk.Button(parent, text=text, command=command, **options)
@@ -94,7 +98,10 @@ class App(tk.Tk):
     def _build(self):
         outer = ttk.Frame(self, padding=16)
         outer.pack(fill='both', expand=True)
-        ttk.Label(outer, text='MULTI-CAMERA RENDER', font=('Segoe UI', 15, 'bold')).pack(anchor='w')
+        header = ttk.Frame(outer)
+        header.pack(fill='x')
+        ttk.Label(header, text='MULTI-CAMERA RENDER', font=('Segoe UI', 15, 'bold')).pack(side='left')
+        ttk.Button(header, text='Check for Updates...', command=lambda: show_updates(self)).pack(side='right')
         ttk.Label(outer, text='Modo command-line rendering', foreground='#ababab').pack(anchor='w', pady=(2, 14))
         paths = ttk.Frame(outer)
         paths.pack(fill='x')
@@ -370,6 +377,14 @@ if __name__ == '__main__':
         app.withdraw()
         show_email_settings(app, standalone=True, native=sys.argv[1] == '--email-settings-native')
         app.mainloop()
+    elif len(sys.argv) == 3 and sys.argv[1] in ('--updates-native', '--updates-startup-native'):
+        app = App()
+        app.withdraw()
+        if sys.argv[1] == '--updates-native':
+            show_updates(app, current=sys.argv[2], standalone=True)
+        else:
+            check_on_startup(app, current=sys.argv[2], standalone=True)
+        app.mainloop()
     elif len(sys.argv) == 6 and sys.argv[1] == '--check-smtp':
         try:
             result = smcr_email.check_connection({'host': sys.argv[2], 'port': sys.argv[3], 'security': sys.argv[4]})
@@ -393,6 +408,11 @@ if __name__ == '__main__':
             app.update_idletasks()
             settings_dialog.destroy()
             report['email_settings_dialog_created'] = True
+            updates_dialog = show_updates(app, result={'state': 'current', 'url': smcr_updates.REPOSITORY + '/releases/latest'})
+            updates_dialog.withdraw()
+            app.update_idletasks()
+            updates_dialog.destroy()
+            report['update_dialog_created'] = True
             encrypted = smcr_email.settings_for_storage({'remember_password': True}, 'packaged-test-password')
             assert smcr_email.password_from_settings(encrypted) == 'packaged-test-password'
             report['email_password_encryption_available'] = True
@@ -416,4 +436,4 @@ if __name__ == '__main__':
                 app.destroy()
             Path(sys.argv[3]).write_text(json.dumps(report, indent=2), encoding='utf-8')
     else:
-        App().mainloop()
+        App(check_updates=True).mainloop()

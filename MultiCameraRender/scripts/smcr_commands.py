@@ -16,6 +16,8 @@ if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 from smcr_core import run_batch, safe_name, validate, validate_render_options
 import smcr_email
+import smcr_updates
+_updates_checked = False
 
 _busy = False
 _scene = None
@@ -120,6 +122,13 @@ class Open(Action):
         initialize()
         cameras()
         lx.eval('attr.formPopover {smcr.main:sheet} pin:true')
+        global _updates_checked
+        if not _updates_checked and smcr_updates.startup_enabled():
+            try:
+                launch_helper('--updates-startup-native', smcr_updates.VERSION)
+                _updates_checked = True
+            except Exception as error:
+                lx.out('Update check could not start: ' + str(error))
 
 
 class Refresh(Action):
@@ -215,20 +224,32 @@ class Render(Action):
         modo.dialogs.alert('Multi-Camera Render', 'Batch complete.\n\n' + folder)
 
 
+def launch_helper(*arguments):
+    kit = os.path.dirname(_scripts)
+    candidates = [os.path.join(kit, 'tools', 'Multi-Camera Render.exe'),
+                  os.path.join(os.path.dirname(kit), 'dist', 'Multi-Camera Render.exe')]
+    executable = next((p for p in candidates if os.path.isfile(p)), None)
+    if not executable:
+        raise RuntimeError('Install the complete kit to use this settings window, or open it in the standalone app.')
+    subprocess.Popen([executable] + list(arguments), stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+
+
 class EmailSettings(Action):
     def cmd_Flags(self):
         return lx.symbol.fCMD_UI
 
     def execute(self):
-        kit = os.path.dirname(_scripts)
-        candidates = [os.path.join(kit, 'tools', 'Multi-Camera Render.exe'),
-                      os.path.join(os.path.dirname(kit), 'dist', 'Multi-Camera Render.exe')]
-        executable = next((p for p in candidates if os.path.isfile(p)), None)
-        if not executable:
-            raise RuntimeError('Install the complete 1.2.0 kit to open Email Settings, or configure email from the standalone app.')
-        subprocess.Popen([executable, '--email-settings-native'], stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        launch_helper('--email-settings-native')
+
+
+class Updates(Action):
+    def cmd_Flags(self):
+        return lx.symbol.fCMD_UI
+
+    def execute(self):
+        launch_helper('--updates-native', smcr_updates.VERSION)
 
 
 class EmailStatus(Action):
@@ -280,5 +301,5 @@ class CameraList(lxu.command.BasicCommand):
 for name, implementation in [('open', Open), ('refresh', Refresh), ('sceneRange', SceneRange),
                               ('choose', Choose), ('browse', Browse), ('summary', Summary),
                               ('render', Render), ('cameras', CameraList),
-                              ('emailSettings', EmailSettings), ('emailStatus', EmailStatus)]:
+                              ('emailSettings', EmailSettings), ('emailStatus', EmailStatus), ('updates', Updates)]:
     lx.bless(implementation, 'smcr.' + name)

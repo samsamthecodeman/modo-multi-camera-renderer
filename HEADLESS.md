@@ -275,3 +275,8 @@ The application now keeps the first authentication rejection instead of retrying
 ### Batch render settings
 
 Both interfaces now have Render Settings: keep scene formats or choose PNG/JPG for all enabled outputs. Check Override Resolution to enter width and height in pixels at 100%. JPG is 8-bit without transparency. Native batch overrides are restored after success or failure; headless jobs never save the source scene.
+
+
+### Optional update checks
+
+Choose Check for Updates in the desktop app or Modo menu/panel. Check Now queries the latest stable GitHub release in the background; Open Release Page opens its download page. Enable Check for updates when opening the renderer for automatic checks (off by default, shared by both interfaces). Modo checks once per session when opening the tool. Automatic checks only display a window when an update is available; offline checks do not interrupt rendering. Updates are downloaded and installed manually.

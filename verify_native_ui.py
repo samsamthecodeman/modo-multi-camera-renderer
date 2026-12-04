@@ -19,6 +19,8 @@ script.write_text('''#python
 import json
 import traceback
 import lx
+import smcr_commands as commands
+commands.smcr_updates.startup_enabled = lambda: False
 result = {}
 try:
     lx.eval('attr.formPopover {smcr.menu:sheet}')
@@ -29,6 +31,17 @@ try:
     result['camera_selection_command'] = True
     lx.eval('layout.window smcr.window open:true')
     result['palette_opened'] = True
+    launches = []
+    commands.launch_helper = lambda *args: launches.append(args)
+    lx.eval('smcr.updates')
+    assert launches == [('--updates-native', commands.smcr_updates.VERSION)], launches
+    result['update_command_launched'] = True
+    commands.smcr_updates.startup_enabled = lambda: True
+    commands._updates_checked = False
+    lx.eval('smcr.open')
+    lx.eval('smcr.open')
+    assert launches.count(('--updates-startup-native', commands.smcr_updates.VERSION)) == 1, launches
+    result['startup_check_once_when_enabled'] = True
 except BaseException:
     result['error'] = traceback.format_exc()
 with open(''' + repr(str(result)) + ''', 'w') as stream:
@@ -49,7 +62,7 @@ try:
     process.wait(timeout=60)
     data = json.loads(result.read_text())
     assert 'error' not in data, data
-    assert all(data.get(name) for name in ('menu_form_opened', 'native_form_opened', 'camera_selection_command', 'palette_opened')), data
+    assert all(data.get(name) for name in ('menu_form_opened', 'native_form_opened', 'camera_selection_command', 'palette_opened', 'update_command_launched', 'startup_check_once_when_enabled')), data
     print(json.dumps(data, indent=2))
 finally:
     if process.poll() is None:
