@@ -6,17 +6,40 @@ import subprocess
 import time
 
 import lx
-import lxifc
-import lxu.command
-import modo
-import modo.dialogs
+if sys.version_info[0] >= 3:
+    import lxifc
+    import lxu.command
+    CommandBase = lxu.command.BasicCommand
+    HintsBase = lxifc.UIValueHints
+else:
+    class CommandBase(object):
+        def __init__(self):
+            self.arguments = []
+        def dyna_Add(self, *args):
+            pass
+        def dyna_String(self, index):
+            return self.arguments[index]
+        def basic_SetFlags(self, *args):
+            pass
+    HintsBase = object
+try:
+    import modo
+    import modo.dialogs
+except ImportError:
+    import smcr_legacy_host as modo
 
 _scripts = os.path.dirname(os.path.abspath(__file__))
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 from smcr_core import run_batch, safe_name, validate, validate_render_options
-import smcr_email
-import smcr_updates
+from smcr_compat import text
+if sys.version_info[0] < 3:
+    import smcr_legacy_email as smcr_email
+    import smcr_legacy_updates as smcr_updates
+else:
+    import smcr_email
+    import smcr_updates
+clock = getattr(time, "monotonic", time.time)
 _updates_checked = False
 
 _busy = False
@@ -26,7 +49,7 @@ _native_mail = None
 
 
 def quote(value):
-    value = str(value)
+    value = text(value)
     if any(c in value for c in '{}\r\n\x00'):
         raise ValueError('Command value contains unsupported characters.')
     return '{' + value + '}'
@@ -84,7 +107,7 @@ def cameras():
 def settings():
     initialize()
     selected = [dict(id=c['id'], name=c['name']) for c in cameras() if value(c['key'])]
-    return int(value('first')), int(value('last')), int(value('step')), selected, str(value('directory'))
+    return int(value('first')), int(value('last')), int(value('step')), selected, text(value('directory'))
 
 
 def render_options():
@@ -98,7 +121,7 @@ def render_options():
 from smcr_backend import ModoBackend
 
 
-class Action(lxu.command.BasicCommand):
+class Action(CommandBase):
     def cmd_Flags(self):
         return lx.symbol.fCMD_MODEL
 
@@ -121,7 +144,11 @@ class Open(Action):
     def execute(self):
         initialize()
         cameras()
-        lx.eval('attr.formPopover {smcr.main:sheet} pin:true')
+        if sys.version_info[0] < 3:
+            import smcr_legacy_ui
+            smcr_legacy_ui.open_panel()
+        else:
+            lx.eval('attr.formPopover {smcr.main:sheet} pin:true')
         global _updates_checked
         if not _updates_checked and smcr_updates.startup_enabled():
             try:
@@ -138,7 +165,11 @@ class Refresh(Action):
     def execute(self):
         initialize()
         cameras()
-        lx.eval('attr.formPopover {smcr.main:sheet} pin:true')
+        if sys.version_info[0] < 3:
+            import smcr_legacy_ui
+            smcr_legacy_ui.open_panel()
+        else:
+            lx.eval('attr.formPopover {smcr.main:sheet} pin:true')
 
 
 class SceneRange(Action):
@@ -166,7 +197,7 @@ class Choose(Action):
 class Browse(Action):
     def execute(self):
         initialize()
-        folder = modo.dialogs.dirBrowse('Multi-Camera Render - Output Folder', str(value('directory')))
+        folder = modo.dialogs.dirBrowse('Multi-Camera Render - Output Folder', text(value('directory')))
         if folder:
             value('directory', folder.replace('\\', '/'))
 
@@ -199,7 +230,7 @@ class Render(Action):
         context = {'scene': modo.Scene().Filename() or 'Unsaved scene', 'first': first,
                    'last': last, 'step': step, 'cameras': selected, 'output': output}
         total = ((last - first) // step + 1) * len(selected) if step > 0 else 0
-        started = time.monotonic()
+        started = clock()
         result = {'state': 'failed', 'total': total, 'completed': 'Unknown (see output folder)'}
 
         def progress(event):
@@ -214,7 +245,7 @@ class Render(Action):
             raise
         finally:
             _busy = False
-            context['elapsed'] = '{0:.1f} seconds'.format(time.monotonic() - started)
+            context['elapsed'] = '{0:.1f} seconds'.format(clock() - started)
             if smcr_email.notification_needed(mail_settings, result):
                 try:
                     _native_mail = smcr_email.EmailTask(mail_settings, password, context, dict(result))
@@ -231,9 +262,9 @@ def launch_helper(*arguments):
     executable = next((p for p in candidates if os.path.isfile(p)), None)
     if not executable:
         raise RuntimeError('Install the complete kit to use this settings window, or open it in the standalone app.')
-    subprocess.Popen([executable] + list(arguments), stdin=subprocess.DEVNULL,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    with open(os.devnull, 'wb') as sink:
+        subprocess.Popen([executable] + list(arguments), stdin=sink, stdout=sink, stderr=sink,
+                         creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
 
 
 class EmailSettings(Action):
@@ -273,7 +304,7 @@ class EmailStatus(Action):
         modo.dialogs.alert('Email Status', text)
 
 
-class CameraHints(lxifc.UIValueHints):
+class CameraHints(HintsBase):
     def __init__(self, commands):
         self.commands = commands
 
@@ -287,9 +318,9 @@ class CameraHints(lxifc.UIValueHints):
         return self.commands[index]
 
 
-class CameraList(lxu.command.BasicCommand):
+class CameraList(CommandBase):
     def __init__(self):
-        lxu.command.BasicCommand.__init__(self)
+        CommandBase.__init__(self)
         self.dyna_Add('controls', lx.symbol.sTYPE_INTEGER)
         self.basic_SetFlags(0, lx.symbol.fCMDARG_QUERY)
 
@@ -302,4 +333,5 @@ for name, implementation in [('open', Open), ('refresh', Refresh), ('sceneRange'
                               ('choose', Choose), ('browse', Browse), ('summary', Summary),
                               ('render', Render), ('cameras', CameraList),
                               ('emailSettings', EmailSettings), ('emailStatus', EmailStatus), ('updates', Updates)]:
-    lx.bless(implementation, 'smcr.' + name)
+    if sys.version_info[0] >= 3:
+        lx.bless(implementation, 'smcr.' + name)

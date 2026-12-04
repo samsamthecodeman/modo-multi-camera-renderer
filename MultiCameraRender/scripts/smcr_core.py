@@ -4,6 +4,7 @@ import json
 import os
 import re
 import uuid
+from smcr_compat import replace
 from datetime import datetime
 
 
@@ -100,4 +101,4 @@ def _write_manifest(directory, manifest):
     temporary = target + '.tmp'
     with open(temporary, 'w') as stream:
         json.dump(manifest, stream, indent=2, ensure_ascii=True)
-    os.replace(temporary, target)
+    replace(temporary, target)

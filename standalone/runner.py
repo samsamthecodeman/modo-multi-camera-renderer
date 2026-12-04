@@ -61,8 +61,8 @@ class HeadlessJob:
         job_path.write_text(json.dumps(job), encoding='utf-8')
         worker = ROOT / 'standalone/headless_worker.py'
         bootstrap = self.directory / 'bootstrap.py'
-        bootstrap.write_text('#python\nimport sys\nif not getattr(sys, "argv", None):\n    sys.argv = ["modo"]\nimport runpy\nrunpy.run_path(' + repr(str(worker)) +
-                             ', init_globals={"SMCR_JOB": ' + repr(str(job_path)) +
+        bootstrap.write_text('#python\nimport sys\nif not getattr(sys, "argv", None):\n    sys.argv = ["modo"]\nimport runpy\nrunpy.run_path(' + 'u' + ascii(str(worker)) +
+                             ', init_globals={"SMCR_JOB": ' + 'u' + ascii(str(job_path)) +
                              '}, run_name="__main__")\n', encoding='utf-8')
         command = '@' + command_quote(bootstrap) + '\n'
         args = [str(executable), '-dbon:noconfig']

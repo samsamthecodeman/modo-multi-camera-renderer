@@ -1,29 +1,40 @@
 """Modo renderer adapter shared by the native kit and headless worker."""
 import os
 import lx
-import modo
+try:
+    import modo
+except ImportError:
+    import smcr_legacy_host as modo
+from smcr_compat import text
 from smcr_core import safe_name, validate_render_options
 
 
 def quote(value):
-    value = str(value)
+    value = text(value)
     if any(c in value for c in '{}\r\n\x00'):
         raise ValueError('Command value contains unsupported characters.')
     return '{' + value + '}'
 
 
-class ModoBackend:
+class ModoBackend(object):
     def __init__(self, output_format='', resolution=None):
         self.render_options = validate_render_options(output_format, resolution)
         self.scene = modo.Scene()
         self.render = self.scene.renderItem
+        try:
+            self.render.channel('playMult')
+            self.has_multiplier = True
+        except (LookupError, RuntimeError):
+            self.has_multiplier = False
         self.outputs = [o for o in self.scene.items('renderOutput')
-                        if o.channel('enable').get() and o.channel('render').get()]
+                        if o.channel('enable').get() and (getattr(modo, 'IS_LEGACY', False) or o.channel('render').get())]
 
     def channels(self):
         channels = [self.render.channel(name) for name in ('first', 'last', 'step', 'cameraIndex', 'outPat')]
         if self.render_options['resolution'] is not None:
-            channels.extend(self.render.channel(name) for name in ('resX', 'resY', 'playMult'))
+            channels.extend(self.render.channel(name) for name in ('resX', 'resY'))
+            if self.has_multiplier:
+                channels.append(self.render.channel('playMult'))
         for output in self.outputs:
             channels.extend([output.channel('filename'), output.channel('format')])
         return channels
@@ -58,7 +69,8 @@ class ModoBackend:
             width, height = self.render_options['resolution']
             self.render.channel('resX').set(width)
             self.render.channel('resY').set(height)
-            self.render.channel('playMult').set('m100')
+            if self.has_multiplier:
+                self.render.channel('playMult').set('m100')
         lx.eval('render.camera ' + quote(identity))
         for output in self.outputs:
             stem = safe_name(output.name, output.id)

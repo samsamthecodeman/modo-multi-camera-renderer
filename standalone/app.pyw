@@ -380,6 +380,9 @@ if __name__ == '__main__':
         app.withdraw()
         show_email_settings(app, standalone=True, native=sys.argv[1] == '--email-settings-native')
         app.mainloop()
+    elif len(sys.argv) == 3 and sys.argv[1] == '--notify-native':
+        from notification_helper import deliver
+        deliver(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] in ('--updates-native', '--updates-startup-native'):
         app = App()
         app.withdraw()
@@ -395,7 +398,7 @@ if __name__ == '__main__':
         except Exception as error:
             result = {'state': 'failed', 'error': str(error)}
         Path(sys.argv[5]).write_text(json.dumps(result, indent=2), encoding='utf-8')
-    elif len(sys.argv) == 4 and sys.argv[1] == '--verify-installation':
+    elif len(sys.argv) in (4, 5) and sys.argv[1] == '--verify-installation':
         # Exercise frozen-app resources and Tk startup in automated packaging QA.
         import time
         report = {}
@@ -419,7 +422,7 @@ if __name__ == '__main__':
             encrypted = smcr_email.settings_for_storage({'remember_password': True}, 'packaged-test-password')
             assert smcr_email.password_from_settings(encrypted) == 'packaged-test-password'
             report['email_password_encryption_available'] = True
-            job = HeadlessJob(discover_modo(), sys.argv[2])
+            job = HeadlessJob(sys.argv[4] if len(sys.argv) == 5 else discover_modo(), sys.argv[2])
             deadline = time.monotonic() + 90
             while time.monotonic() < deadline:
                 state = job.poll()

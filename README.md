@@ -1,12 +1,12 @@
 # Multi-Camera Render for Modo
 
-**Standalone desktop app:** open `dist/Multi-Camera Render.exe` to choose a saved scene, cameras, and frame range, then render through `modo_cl.exe` without opening Modo's main GUI. See [HEADLESS.md](HEADLESS.md) for setup, memory behavior, and compatibility. Version 1.5.2 includes the desktop app, native Modo kit, and optional completion/error email notifications for both.
+**Standalone desktop app:** open `dist/Multi-Camera Render.exe` to choose a saved scene, cameras, and frame range, then render through `modo_cl.exe` without opening Modo's main GUI. See [HEADLESS.md](HEADLESS.md) for setup, memory behavior, and compatibility. Version 1.6.0 includes the desktop app, native Modo kit, and optional completion/error email notifications for both.
 
 Native Modo kit for rendering one frame range through a checklist of cameras. Uses Modo's own Forms system: native numeric fields, camera checkboxes, dividers, buttons, and a resizable palette that follows your Modo theme. No Qt stylesheet, external Python, or pip dependencies.
 
 **Download:** [Latest release](https://github.com/samsamthecodeman/modo-multi-camera-renderer/releases/latest)
 
-Version 1.5.2 includes the desktop app, the native Modo kit, and optional email notifications for completion and errors.
+Version 1.6.0 includes the desktop app, the native Modo kit, and optional email notifications for completion and errors.
 
 ## Contents
 
@@ -26,13 +26,12 @@ Version 1.5.2 includes the desktop app, the native Modo kit, and optional email 
 | Item | Status |
 | ---- | ------ |
 | Modo 17.1v1 on Windows | Tested |
-| Modo 801 | **Not supported** |
+| Modo 801 SP5 on Windows (64-bit) | Command-line rendering, native actions and palette configuration tested; visual GUI check blocked by local licensing dialog |
 | Other Modo versions and other operating systems | Not tested |
 | Modo built-in renderer | Supported |
 | Third-party render engines (for example Octane, V-Ray) | Not integrated and not tested |
 
-Modo 801 uses Python 2.7. Python 2.7 does not have the modules and APIs that this software needs.
-The desktop app includes its own modern Python. The render worker still runs in the Python of Modo. The desktop app does not make Modo 801 compatible.
+Modo 801 support was added in version 1.6.0. A Python 2.7 compatibility layer uses its public lx SDK. Email and update checks run in the bundled modern helper application.
 
 ## Install the native kit
 
@@ -231,3 +230,12 @@ Both interfaces now have Render Settings: keep scene formats or choose PNG/JPG f
 ### Optional update checks
 
 Choose Check for Updates in the dedicated Updates section of the desktop app or native Modo panel. It is also a separate item in the Modo menu. Check Now queries the latest stable GitHub release in the background; Open Release Page opens its download page. Enable Check for updates when opening the renderer for automatic checks (off by default, shared by both interfaces). Modo checks once per session when opening the tool. Automatic checks only display a window when an update is available; offline checks do not interrupt rendering. Updates are downloaded and installed manually.
+
+
+### Using Modo 801 SP5
+
+Use the same 1.6.0 LPK or standalone app. In the desktop app, Browse to `C:\Program Files\Luxology\modo\801_SP5\modo_cl.exe`, then load an 801-compatible saved scene. Keep your original scene files; the tool does not convert scenes saved by newer Modo versions.
+
+For the native tool, install the LPK in 801 and restart it, then choose Multi-Camera Render > Open Renderer. The legacy command entry is `@smcr.legacy open`; `smcr.open` remains the modern-host command. Camera checkboxes are rebuilt when opening or refreshing the 801 palette. Format/resolution overrides, completion/error email templates and opt-in updates are available. Native email uses the encrypted remembered password and the bundled Windows helper, so install the complete kit.
+
+Verified with 801 SP5: two cameras, stepped frame ranges, PNG/JPG output and resolution overrides, source scene unchanged, restoration after success and injected failure, kit discovery, script alias, native action controls and palette configuration import. The installed 801 GUI stops at a licensing dialog, so final visual palette interaction remains unverified until licensing is resolved. The port does not change licensing settings. Other 801 service packs and 32-bit Modo are untested.

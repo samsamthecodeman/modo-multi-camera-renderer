@@ -12,35 +12,38 @@ def run(job_path):
     with io.open(job_path, encoding='utf-8') as stream:
         job = json.load(stream)
     status_path = job['status']
-    if sys.version_info[0] < 3:
-        with open(status_path, 'w') as stream:
-            json.dump({'state': 'failed', 'phase': 'Unsupported Modo version',
-                       'completed': 0,
-                       'error': 'This release requires Modo with Python 3. Modo 801 uses Python 2.7 and is not supported. Modo 17.1v1 on Windows is the tested version.'}, stream)
-        return
     status = {'state': 'running', 'phase': 'Opening scene', 'completed': 0}
 
     def report(**changes):
         status.update(changes)
         temporary = status_path + '.tmp'
-        with open(temporary, 'w', encoding='utf-8') as stream:
-            json.dump(status, stream, ensure_ascii=True)
-        os.replace(temporary, status_path)
+        with io.open(temporary, 'w', encoding='utf-8') as stream:
+            stream.write(compat.text(json.dumps(status, ensure_ascii=True)))
+        compat.replace(temporary, status_path)
 
     try:
-        import modo
-        import importlib.util
-        report()
+
         scripts = os.path.dirname(job['plugin_dir'])
         # Installed kits may have already imported an older module with the same
         # name. Load this job's exact bundled sources, including their dependencies.
         def load(name, filename):
-            spec = importlib.util.spec_from_file_location(name, os.path.join(scripts, filename))
+            path = os.path.join(scripts, filename)
+            if sys.version_info[0] < 3:
+                import imp
+                return imp.load_source(name, path)
+            import importlib.util
+            spec = importlib.util.spec_from_file_location(name, path)
             module = importlib.util.module_from_spec(spec)
             sys.modules[name] = module
             spec.loader.exec_module(module)
             return module
 
+        compat = load('smcr_compat', 'smcr_compat.py')
+        if sys.version_info[0] < 3:
+            modo = load('smcr_legacy_host', 'smcr_legacy_host.py')
+        else:
+            import modo
+        report()
         core = load('smcr_core', 'smcr_core.py')
         adapter = load('smcr_headless_backend', 'smcr_backend.py')
         lx.eval('!scene.open ' + adapter.quote(job['scene']) + ' normal')
@@ -80,6 +83,9 @@ def run(job_path):
                                         resolution=job.get('resolution')), first, last, step, selected, job['output'], progress=progress)
         report(state='complete', phase='Render complete', batch_dir=output, total=total)
     except BaseException as error:
+        if 'compat' not in locals():
+            sys.path.insert(0, os.path.dirname(job['plugin_dir']))
+            import smcr_compat as compat
         report(state='failed', phase='Failed', error=str(error), traceback=traceback.format_exc())
 
 
