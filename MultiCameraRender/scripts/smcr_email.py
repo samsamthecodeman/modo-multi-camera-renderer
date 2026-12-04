@@ -26,13 +26,13 @@ TEMPLATE_DEFAULTS = {
     'complete_body': ('Multi-Camera Render: completed successfully\n\nScene: {scene}\n'
                       'Frames: {first} to {last}, step {step}\nCameras: {cameras}\n'
                       'Completed camera frames: {completed} / {total}\nElapsed: {elapsed}\n'
-                      'Output: {output}\n\nSent by Multi-Camera Render. No images or log files are attached.\n'),
+                      'Output: {output}\n\nSent by Multi-Camera Render.\n'),
     'error_subject': 'Render failed: {scene_name}',
     'error_body': ('Multi-Camera Render: render error\n\nScene: {scene}\n'
                    'Frames: {first} to {last}, step {step}\nCameras: {cameras}\n'
                    'Completed camera frames: {completed} / {total}\nElapsed: {elapsed}\n'
                    'Output: {output}\n\nError:\n{error}\n\n'
-                   'Sent by Multi-Camera Render. No images or log files are attached.\n'),
+                   'Sent by Multi-Camera Render.\n'),
     'test_subject': 'Multi-Camera Render: test email',
     'test_body': 'Email notifications are configured successfully.\n',
 }
