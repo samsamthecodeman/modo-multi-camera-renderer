@@ -16,11 +16,11 @@ for file in files:
     ET.SubElement(node, 'source', target=relative).text = relative
 ET.SubElement(package, 'message', button='OK').text = 'Multi-Camera Render installed. Restart Modo, then choose Multi-Camera Render > Open Renderer from the menu bar.'
 index = ET.tostring(package, encoding='utf-8', xml_declaration=True)
-with ZipFile(root / 'MultiCameraRender-1.5.2.lpk', 'w', ZIP_DEFLATED) as archive:
+with ZipFile(root / 'MultiCameraRender-1.5.3.lpk', 'w', ZIP_DEFLATED) as archive:
     archive.writestr('index.xml', index)
     for file in files:
         archive.write(file, file.relative_to(root).as_posix())
-with ZipFile(root / 'MultiCameraRender-1.5.2.zip', 'w', ZIP_DEFLATED) as archive:
+with ZipFile(root / 'MultiCameraRender-1.5.3.zip', 'w', ZIP_DEFLATED) as archive:
     for file in files:
         archive.write(file, file.relative_to(root).as_posix())
     archive.write(root / 'README.md', 'README.md')

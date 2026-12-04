@@ -136,7 +136,7 @@ class App(tk.Tk):
         self.canvas.bind('<Configure>', lambda e: self.canvas.itemconfigure(window, width=e.width))
         self.canvas.configure(yscrollcommand=scroll.set)
         self.canvas.bind('<MouseWheel>', lambda e: self.canvas.yview_scroll(-int(e.delta / 120), 'units'))
-        settings = ttk.LabelFrame(outer, text='Render Settings (this batch)', padding=10)
+        settings = ttk.LabelFrame(outer, text='Render Settings', padding=10)
         settings.pack(fill='x', pady=(12, 0))
         ttk.Label(settings, text='Image format').grid(row=0, column=0, sticky='w')
         self.format_control = ttk.Combobox(settings, textvariable=self.image_format,
